@@ -1,6 +1,6 @@
 # nvim-config
 
-A Neovim IDE configuration for Go, Rust and TypeScript, tuned for a French AZERTY (Mac) keyboard: `Space` leader, language servers installed on demand, Treesitter highlighting, fuzzy search and format on save.
+A Neovim IDE configuration for Go, Rust and TypeScript: `Space` leader, language servers installed on demand, Treesitter highlighting, fuzzy search and format on save.
 
 ## Installation
 
@@ -53,11 +53,11 @@ sudo pacman -S --needed neovim tree-sitter-cli ripgrep fd tig npm go rust rust-s
 
 The leader is `Space`: press it and wait for a menu of every binding.
 
-Searches open in a large popup with the code preview on top and the results and prompt below; `Ctrl-u` / `Ctrl-d` scroll the preview.
+Searches open in a large popup with the code preview on top and the results and prompt below (the list alone when the window is under 40 lines high); `Ctrl-u` / `Ctrl-d` scroll the preview.
 
-### French Mac AZERTY
+### Moving around
 
-`[` and `]` need AltGr+Shift on this layout, so `ç` and `à` stand in for them: `àd` / `çd` next / previous diagnostic, `àh` / `çh` hunk, `àb` / `çb` buffer, `àq` / `çq` quickfix item. `jk` leaves Insert mode.
+`]d` / `[d` next / previous diagnostic, `]h` / `[h` hunk, `]b` / `[b` buffer, `]q` / `[q` quickfix item. `jk` leaves Insert mode.
 
 ### Search
 
@@ -75,6 +75,7 @@ Searches open in a large popup with the code preview on top and the results and 
 | `Ctrl-↑` / `Ctrl-↓` (in a search) | Previous / next query, kept across sessions |
 | `Space r` (in Visual mode) | Replace the selection everywhere in the file (whole lines only with `V`): type the new text, or `Ctrl-R 0` to paste the last yank with its line breaks, then `Enter` |
 | `Space R` (in Visual mode) | Same, with the last yank as the new text |
+| `Space p` / `Space P` | Pick a copied or deleted block from the history, its content previewed on top, and paste it after / before the cursor |
 
 ### Code
 

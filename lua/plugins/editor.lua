@@ -27,6 +27,50 @@ local function live_grep(mode, text)
   })
 end
 
+local function paste_from_register(put)
+  local filetype = vim.bo.filetype
+  local names, seen = {}, {}
+  -- clipboard first, then last yank, deletions and named registers
+  for _, name in ipairs(vim.split("+0123456789abcdefghijklmnopqrstuvwxyz-", "")) do
+    local text = vim.fn.getreg(name)
+    if text:find("%S") and not seen[text] then
+      seen[text] = true
+      table.insert(names, name)
+    end
+  end
+  local state, actions = require("telescope.actions.state"), require("telescope.actions")
+  require("telescope.pickers")
+    .new({}, {
+      prompt_title = "Paste",
+      finder = require("telescope.finders").new_table({
+        results = names,
+        entry_maker = function(name)
+          local text = vim.fn.getreg(name)
+          return { value = name, ordinal = text, display = '"' .. name .. "  " .. text:gsub("%s+", " ") }
+        end,
+      }),
+      sorter = require("telescope.config").values.generic_sorter({}),
+      previewer = require("telescope.previewers").new_buffer_previewer({
+        title = "Content",
+        define_preview = function(self, entry)
+          vim.api.nvim_buf_set_lines(self.state.bufnr, 0, -1, false, vim.fn.getreg(entry.value, 1, 1))
+          require("telescope.previewers.utils").highlighter(self.state.bufnr, filetype)
+        end,
+      }),
+      attach_mappings = function(prompt_bufnr)
+        actions.select_default:replace(function()
+          local entry = state.get_selected_entry()
+          actions.close(prompt_bufnr)
+          if entry then
+            vim.cmd('normal! "' .. entry.value .. put)
+          end
+        end)
+        return true
+      end,
+    })
+    :find()
+end
+
 return {
   {
     "stevearc/oil.nvim",
@@ -62,6 +106,8 @@ return {
       { "<leader>fk", "<cmd>Telescope keymaps<CR>", desc = "Keymaps" },
       { "<leader>fr", "<cmd>Telescope resume<CR>", desc = "Resume last search" },
       { "<leader>fp", "<cmd>Telescope pickers<CR>", desc = "Previous searches" },
+      { "<leader>p", function() paste_from_register("p") end, desc = "Paste from history after" },
+      { "<leader>P", function() paste_from_register("P") end, desc = "Paste from history before" },
     },
     config = function()
       local actions = require("telescope.actions")
@@ -70,7 +116,7 @@ return {
           cache_picker = { num_pickers = 20, ignore_empty_prompt = true },
           layout_strategy = "vertical",
           layout_config = {
-            vertical = { width = 0.95, height = 0.95, preview_height = 0.6, preview_cutoff = 1 },
+            vertical = { width = 0.95, height = 0.95, preview_height = 0.6 },
           },
           mappings = {
             i = {

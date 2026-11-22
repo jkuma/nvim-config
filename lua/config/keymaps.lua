@@ -2,10 +2,6 @@ local map = vim.keymap.set
 
 map("i", "jk", "<Esc>")
 
--- [ and ] need AltGr+Shift on a French Mac layout
-map({ "n", "x", "o" }, "ç", "[", { remap = true, desc = "Previous ([)" })
-map({ "n", "x", "o" }, "à", "]", { remap = true, desc = "Next (])" })
-
 map("n", "<C-h>", "<C-w>h", { desc = "Left window" })
 map("n", "<C-j>", "<C-w>j", { desc = "Lower window" })
 map("n", "<C-k>", "<C-w>k", { desc = "Upper window" })
