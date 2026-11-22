@@ -37,7 +37,7 @@ sudo pacman -S --needed neovim tree-sitter-cli ripgrep fd tig npm go rust rust-s
 |---|---|
 | `init.lua` | Leader key, loads the modules below |
 | `lua/config/` | Options, key bindings, autocommands, plugin manager bootstrap |
-| `lua/plugins/` | One file per area: `ui`, `editor`, `git`, `treesitter`, `lsp`, `completion`, `format` |
+| `lua/plugins/` | One file per area: `ui`, `editor`, `search`, `git`, `treesitter`, `lsp`, `completion`, `format` |
 | `after/ftplugin/` | Per-language settings |
 
 ## Languages
@@ -64,17 +64,17 @@ Searches open in a large popup with the code preview on top and the results and 
 | Binding | Action |
 |---|---|
 | `-` | File explorer on the current directory (edit names, then `:w`) |
-| `Space e` | File tree on the left, opened on the current file |
+| `Space e` | File tree on the left, opened on the current file; names of changed files and of the folders holding them are coloured by git status |
 | `Space Space` | Find files |
-| `Space f g` / `f w` | Grep the project / the word under the cursor |
+| `Space f g` / `f w` | Grep the project (from the file tree, only the folder under the cursor) / the word under the cursor |
 | `Space f b` / `f o` | Open buffers / recent files |
 | `Space f d` / `f h` / `f k` | Diagnostics / help / key bindings |
-| `Space f r` | Resume the last search |
-| `Space f p` | Searches of the session, reopened with their results |
+| `Space f p` | Searches of the session, newest first, reopened with their results |
 | `Ctrl-s` (in grep) | Cycle case: smart / sensitive / ignore |
 | `Ctrl-↑` / `Ctrl-↓` (in a search) | Previous / next query, kept across sessions |
 | `Space r` (in Visual mode) | Replace the selection everywhere in the file (whole lines only with `V`): type the new text, or `Ctrl-R 0` to paste the last yank with its line breaks, then `Enter` |
 | `Space R` (in Visual mode) | Same, with the last yank as the new text |
+| `Space f r` | Replace across the project: type the exact text to find (case sensitive), `Tab`, then the new text; each match shows its old and new line in the preview. `Enter` replaces the selected match and moves to the next, `Ctrl-a` replaces all, `Shift-Tab` goes back to the search. Files are saved (unsaved ones first) and `u` undoes in each file. From a Visual selection it searches the selection; from the file tree, only the folder under the cursor |
 | `Space p` / `Space P` | Pick a copied or deleted block from the history, its content previewed on top, and paste it after / before the cursor |
 
 ### Code
