@@ -48,6 +48,9 @@ sudo pacman -S --needed neovim tree-sitter-cli ripgrep fd tig npm go rust rust-s
 | Rust | rust-analyzer (clippy) | rustfmt |
 | TypeScript, JavaScript | vtsls, eslint | prettierd when the project has a prettier config, else the language server |
 | Lua | lua_ls | stylua |
+| Helm charts | helm_ls (helm lint, Kubernetes schema checks, values completion) | none |
+
+In Helm templates, `%` jumps between the start of a block (`if`, `with`, `range`) and its `end`, the current block is highlighted, and on a line using `indent` / `nindent` the indentation it produces is marked with dots.
 
 ## Key bindings
 

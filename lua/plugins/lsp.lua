@@ -7,6 +7,11 @@ return {
     },
   },
   {
+    "qvalentin/helm-ls.nvim",
+    ft = "helm",
+    opts = { conceal_templates = { enabled = false } },
+  },
+  {
     "mason-org/mason-lspconfig.nvim",
     dependencies = {
       { "mason-org/mason.nvim", opts = { ui = { width = 0.95, height = 0.95 } } },
@@ -43,8 +48,12 @@ return {
         },
       })
 
+      vim.lsp.config("helm_ls", { workspace_required = true })
+
       require("mason-lspconfig").setup({
-        ensure_installed = { "gopls", "rust_analyzer", "vtsls", "eslint", "lua_ls" },
+        ensure_installed = { "gopls", "rust_analyzer", "vtsls", "eslint", "lua_ls", "helm_ls" },
+        -- the YAML server only checks Helm templates
+        automatic_enable = { exclude = { "yamlls" } },
       })
 
       vim.api.nvim_create_autocmd("LspAttach", {
@@ -73,6 +82,6 @@ return {
   {
     "WhoIsSethDaniel/mason-tool-installer.nvim",
     dependencies = { "mason-org/mason.nvim" },
-    opts = { ensure_installed = { "goimports", "prettierd", "stylua" } },
+    opts = { ensure_installed = { "goimports", "prettierd", "stylua", "yaml-language-server" } },
   },
 }

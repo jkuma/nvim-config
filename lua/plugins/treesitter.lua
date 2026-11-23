@@ -9,7 +9,7 @@ return {
       "rust", "toml",
       "typescript", "tsx", "javascript", "jsdoc", "json", "html", "css",
       "lua", "luadoc", "vim", "vimdoc", "query",
-      "markdown", "markdown_inline", "bash", "yaml", "diff", "regex",
+      "markdown", "markdown_inline", "bash", "yaml", "helm", "gotmpl", "diff", "regex",
     })
 
     vim.api.nvim_create_autocmd("FileType", {
