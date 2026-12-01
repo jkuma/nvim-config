@@ -50,8 +50,21 @@ return {
 
       vim.lsp.config("helm_ls", { workspace_required = true })
 
+      vim.lsp.config("graphql", {
+        -- the server resolves the schema against its working directory
+        cmd = function(dispatchers, config)
+          return vim.lsp.rpc.start({ "graphql-lsp", "server", "-m", "stream" }, dispatchers, { cwd = config.root_dir })
+        end,
+        root_dir = function(bufnr, on_dir)
+          on_dir(vim.fs.root(bufnr, "gqlgen.yml"))
+        end,
+        workspace_required = true,
+        -- the gqlgen.yml lists the schema files the same way a GraphQL config does
+        settings = { ["graphql-config"] = { load = { rootDir = ".", filepath = "gqlgen.yml" } } },
+      })
+
       require("mason-lspconfig").setup({
-        ensure_installed = { "gopls", "rust_analyzer", "vtsls", "eslint", "lua_ls", "helm_ls" },
+        ensure_installed = { "gopls", "rust_analyzer", "vtsls", "eslint", "lua_ls", "helm_ls", "graphql" },
         -- the YAML server only checks Helm templates
         automatic_enable = { exclude = { "yamlls" } },
       })

@@ -49,6 +49,9 @@ sudo pacman -S --needed neovim tree-sitter-cli ripgrep fd tig npm go rust rust-s
 | TypeScript, JavaScript | vtsls, eslint | prettierd when the project has a prettier config, else the language server |
 | Lua | lua_ls | stylua |
 | Helm charts | helm_ls (helm lint, Kubernetes schema checks, values completion) | none |
+| GraphQL | graphql-lsp, in gqlgen projects (schema files listed in `gqlgen.yml`) | none |
+
+The GraphQL server depends on the schema being valid: a reference to an unknown type turns it off until fixed, while a rule violation (such as a deprecated field implementing a non-deprecated interface field) only stops query validation.
 
 In Helm templates, `%` jumps between the start of a block (`if`, `with`, `range`) and its `end`, the current block is highlighted, and on a line using `indent` / `nindent` the indentation it produces is marked with dots.
 
