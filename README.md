@@ -113,7 +113,8 @@ Searches open in a large popup with the code preview on top and the results and 
 | Binding | Action |
 |---|---|
 | `Space g p` / `g s` / `g r` | Preview / stage / reset hunk |
-| `Space g b` | Author of every line in a side column, coloured by age with the theme's colours: yellow this week, green this month, teal under 6 months, blue under a year, grey older (`t` opens the commit in tig, `:q` closes) |
+| `Space g i` | Previous version of the hunk under the cursor shown in place, above the new lines, changed words highlighted; it goes away when the cursor moves |
+| `Space g b` | Blame of the file in a side column: commit, author, date and message for each block of lines (`t` opens the commit in tig, `Enter` lists the other actions, `:q` closes) |
 | `Space g B` / `g d` | Blame the current line / diff file |
 | `Space g t` | Commit of the current line in tig (`q` closes) |
 | `Ctrl-h/j/k/l` | Move between windows |

@@ -27,48 +27,12 @@ local function tig_show_line(bufnr, lnum)
   vim.cmd.startinsert()
 end
 
--- days since the commit, newest first, in the theme's colours; anything older is grey
-local blame_ages = { { 7, "DiagnosticWarn" }, { 30, "DiagnosticOk" }, { 180, "DiagnosticHint" }, { 365, "DiagnosticInfo" } }
-
-local function blame_author(_, info, ctx)
-  local days = (os.time() - info.author_time) / 86400
-  local group = "Comment"
-  for _, age in ipairs(blame_ages) do
-    if days < age[1] then
-      group = age[2]
-      break
-    end
-  end
-  vim.api.nvim_set_hl(0, ctx.hash_hl_group, { link = group })
-  return { { info.author, ctx.hash_hl_group } }, false
-end
-
-local blame_ns = vim.api.nvim_create_namespace("blame_authors")
-
-local function repeat_blame_authors(buf)
-  local author
-  for i, line in ipairs(vim.api.nvim_buf_get_lines(buf, 0, -1, false)) do
-    author = line:match("^%S+ (.+)$") or author
-    if author and not line:find(" ") then
-      local hl
-      for _, m in ipairs(vim.api.nvim_buf_get_extmarks(buf, -1, { i - 1, 0 }, { i - 1, 0 }, { details = true })) do
-        if m[4].end_row == i - 1 and m[4].hl_group then
-          hl = m[4].hl_group
-          break
-        end
-      end
-      vim.api.nvim_buf_set_extmark(buf, blame_ns, i - 1, 0, { virt_text = { { author, hl } }, virt_text_win_col = 2 })
-    end
-  end
-end
-
 return {
   "lewis6991/gitsigns.nvim",
   init = function()
     vim.api.nvim_create_autocmd("FileType", {
       pattern = "gitsigns-blame",
       callback = function(ev)
-        repeat_blame_authors(ev.buf)
         vim.keymap.set("n", "t", function()
           -- the blamed file sits right of the blame column, line for line
           local source = vim.api.nvim_win_get_buf(vim.fn.win_getid(vim.fn.winnr("l")))
@@ -78,7 +42,6 @@ return {
     })
   end,
   opts = {
-    blame_formatter = blame_author,
     on_attach = function(buf)
       local gs = require("gitsigns")
       local map = function(lhs, rhs, desc)
@@ -87,6 +50,7 @@ return {
       map("]h", function() gs.nav_hunk("next") end, "Next hunk")
       map("[h", function() gs.nav_hunk("prev") end, "Previous hunk")
       map("<leader>gp", gs.preview_hunk, "Preview hunk")
+      map("<leader>gi", gs.preview_hunk_inline, "Preview hunk inline")
       map("<leader>gs", gs.stage_hunk, "Stage hunk")
       map("<leader>gr", gs.reset_hunk, "Reset hunk")
       map("<leader>gb", gs.blame, "Blame file")
