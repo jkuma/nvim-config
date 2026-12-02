@@ -94,6 +94,7 @@ return {
         { "<leader>c", group = "Code" },
         { "<leader>f", group = "Search" },
         { "<leader>g", group = "Git" },
+        { "<leader>m", group = "Merge" },
         { "<leader>t", group = "Toggles" },
       },
     },

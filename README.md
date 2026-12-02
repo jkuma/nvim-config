@@ -37,7 +37,7 @@ sudo pacman -S --needed neovim tree-sitter-cli ripgrep fd tig npm go rust rust-s
 |---|---|
 | `init.lua` | Leader key, loads the modules below |
 | `lua/config/` | Options, key bindings, autocommands, plugin manager bootstrap |
-| `lua/plugins/` | One file per area: `ui`, `editor`, `search`, `git`, `treesitter`, `lsp`, `completion`, `format` |
+| `lua/plugins/` | One file per area: `ui`, `editor`, `search`, `git`, `merge`, `treesitter`, `lsp`, `completion`, `format` |
 | `after/ftplugin/` | Per-language settings |
 
 ## Languages
@@ -124,3 +124,16 @@ Open files are shown as tabs at the top: `Shift-h` / `Shift-l` go to the previou
 | `Ctrl-h/j/k/l` | Move between windows |
 | `Space w` | Save |
 | `Space q` / `Space Q` | Close the current file (its tab) and keep the window layout / quit Neovim, asking what to do with unsaved files. Tool windows (file tree and explorer, blame, diff, help, quickfix, side search) close with `q`; `Ctrl-w c` closes a split window |
+
+### Merge conflicts
+
+In a file with conflict markers, each side of a conflict is coloured and labelled with its branch (`ours · HEAD`, `theirs · feature`).
+
+| Binding | Action |
+|---|---|
+| `Space m m` | On a conflicted file, a three-way view in a new tab: your version on the left, the file to resolve in the middle, the incoming version on the right; `q` closes it, so does `Space m m` again. Elsewhere (file explorer, another file), the list of conflicted files with their number of conflicts and a preview of the first one; `Enter` opens its three-way view. Once a file has no conflict left, closing its view brings the list back on the remaining ones |
+| `Space m o` / `m t` / `m b` / `m n` | Keep your side / the incoming side / both / none for the conflict under the cursor (from any pane of the three-way view) |
+| `Space m j` / `m k` | Next / previous conflict |
+| `Space m a` | Resolve what can be resolved in the file's conflicts: identical sides, a side left unchanged, changes on different lines; where only some lines clash, the other changes are applied and the conflict shrinks to those lines. A summary tells how many conflicts were resolved and reduced |
+
+Each action is a single step for `u`. Once no conflict is left, save and mark the file as resolved (`git add`).

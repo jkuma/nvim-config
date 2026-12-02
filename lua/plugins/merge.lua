@@ -1,0 +1,512 @@
+local ns = vim.api.nvim_create_namespace("conflicts")
+-- open merge views, by tab
+local views = {}
+
+-- a conflict marker is exactly 7 identical characters, then a space or the end of the line
+local function marker(line)
+  local char = line:sub(1, 1)
+  if char:match("[<|=>]") and line:sub(1, 7) == char:rep(7) and line:sub(8, 8):match("^ ?$") then
+    return char, vim.trim(line:sub(9))
+  end
+end
+
+-- rows are 0-based; a block left unfinished is dropped, so that resolving it cannot eat the text around it
+local function parse(lines)
+  local blocks, block, part = {}, nil, nil
+  for i, line in ipairs(lines) do
+    local char, label = marker(line)
+    if char == "<" then
+      block = { start = i - 1, ours = {}, theirs = {}, ours_label = label }
+      part = block.ours
+    elseif block and char == "|" and part == block.ours then
+      block.base_row, block.base = i - 1, {}
+      part = block.base
+    elseif block and char == "=" and part ~= block.theirs then
+      block.sep, part = i - 1, block.theirs
+    elseif block and char == ">" then
+      if part == block.theirs then
+        block.finish, block.theirs_label = i - 1, label
+        table.insert(blocks, block)
+      end
+      block = nil
+    elseif block then
+      table.insert(part, line)
+    end
+  end
+  return blocks
+end
+
+local function lines_of(buf)
+  return vim.api.nvim_buf_get_lines(buf, 0, -1, false)
+end
+
+local function set_colors()
+  local function bg(name) return vim.api.nvim_get_hl(0, { name = name, link = false }).bg end
+  vim.api.nvim_set_hl(0, "ConflictOurs", { bg = bg("DiffAdd") })
+  vim.api.nvim_set_hl(0, "ConflictTheirs", { bg = bg("DiffText") })
+  vim.api.nvim_set_hl(0, "ConflictBase", { bg = bg("DiffDelete") })
+  vim.api.nvim_set_hl(0, "ConflictMarker", { bold = true })
+  vim.api.nvim_set_hl(0, "ConflictNone", {})
+end
+
+local function view_of(win)
+  return vim.iter(vim.tbl_values(views)):find(function(view) return vim.tbl_contains(view.wins, win) end)
+end
+
+local function title(text)
+  return " " .. text:gsub("%%", "%%%%")
+end
+
+local function named(side, label)
+  return label ~= "" and side .. " · " .. label or side
+end
+
+local function refresh(buf)
+  vim.api.nvim_buf_clear_namespace(buf, ns, 0, -1)
+  local blocks = parse(lines_of(buf))
+  local function paint(first, last, group)
+    local opts = { end_row = last + 1, hl_group = group, hl_eol = true, strict = false }
+    vim.api.nvim_buf_set_extmark(buf, ns, first, 0, opts)
+  end
+  local function label(row, text)
+    local opts = { end_row = row + 1, hl_group = "ConflictMarker", strict = false }
+    opts.virt_text = { { "  " .. text, "Comment" } }
+    vim.api.nvim_buf_set_extmark(buf, ns, row, 0, opts)
+  end
+  for _, block in ipairs(blocks) do
+    paint(block.start, (block.base_row or block.sep) - 1, "ConflictOurs")
+    label(block.start, named("ours", block.ours_label))
+    if block.base_row then
+      paint(block.base_row, block.sep - 1, "ConflictBase")
+      label(block.base_row, "base")
+    end
+    paint(block.sep, block.finish, "ConflictTheirs")
+    label(block.finish, named("theirs", block.theirs_label))
+  end
+  for _, view in pairs(views) do
+    if view.buf == buf and vim.api.nvim_win_is_valid(view.wins[2]) then
+      local name = vim.fs.basename(vim.api.nvim_buf_get_name(buf))
+      vim.wo[view.wins[2]].winbar = title(("Result · %s · %d conflicts"):format(name, #blocks))
+      vim.api.nvim_win_call(view.wins[2], vim.cmd.diffupdate)
+    end
+  end
+end
+
+local function watch(buf)
+  vim.api.nvim_create_autocmd("TextChanged", {
+    group = vim.api.nvim_create_augroup("conflicts" .. buf, {}),
+    buffer = buf,
+    callback = function() refresh(buf) end,
+  })
+  refresh(buf)
+end
+
+-- in a merge view, the actions work on the file, whichever pane the cursor is in
+local function target()
+  local view = view_of(vim.api.nvim_get_current_win())
+  if view then
+    return view.buf, view.wins[2]
+  end
+  return vim.api.nvim_get_current_buf(), vim.api.nvim_get_current_win()
+end
+
+local function keep(which)
+  local buf, win = target()
+  local row = vim.api.nvim_win_get_cursor(win)[1] - 1
+  local block = vim.iter(parse(lines_of(buf))):find(function(b) return b.start <= row and row <= b.finish end)
+  if not block then
+    return vim.notify("No conflict under the cursor")
+  end
+  local lines = ({ ours = block.ours, theirs = block.theirs, none = {} })[which]
+    or vim.list_extend(vim.list_extend({}, block.ours), block.theirs)
+  vim.api.nvim_buf_set_lines(buf, block.start, block.finish + 1, false, lines)
+  vim.api.nvim_win_set_cursor(win, { math.min(block.start + 1, vim.api.nvim_buf_line_count(buf)), 0 })
+  watch(buf)
+end
+
+local function jump(dir)
+  local buf, win = target()
+  local blocks = parse(lines_of(buf))
+  if #blocks == 0 then
+    return vim.notify("No conflict")
+  end
+  local row, it = vim.api.nvim_win_get_cursor(win)[1] - 1, vim.iter(blocks):enumerate()
+  local index = dir > 0 and it:find(function(_, b) return b.start > row end)
+    or dir < 0 and it:rfind(function(_, b) return b.start < row end)
+    or (dir > 0 and 1 or #blocks)
+  vim.api.nvim_win_call(win, function() vim.cmd("normal! m'") end)
+  vim.api.nvim_win_set_cursor(win, { blocks[index].start + 1, 0 })
+  vim.notify(("Conflict %d/%d"):format(index, #blocks))
+end
+
+local function git(dir, args)
+  local result = vim.system(vim.list_extend({ "git", "--literal-pathspecs", "-C", dir }, args), { text = true }):wait()
+  local lines = vim.split(result.stdout or "", "\n", { plain = true })
+  if lines[#lines] == "" then
+    table.remove(lines)
+  end
+  return result.code, lines
+end
+
+-- the versions of a conflicted file: [1] common ancestor (none when both sides added the file), [2] ours, [3] theirs
+local function stages(file)
+  local code, lines = git(vim.fs.dirname(file), { "ls-files", "-u", "--", vim.fs.basename(file) })
+  local shas = {}
+  for _, line in ipairs(code == 0 and lines or {}) do
+    local sha, stage = line:match("^%d+ (%x+) (%d)\t")
+    if sha then
+      shas[tonumber(stage)] = sha
+    end
+  end
+  return shas
+end
+
+-- the conflicts again, with their common ancestor and the lines since the previous one
+local function ancestor_blocks(file, shas)
+  local args = { "merge-file", "-p", "--diff3", "--diff-algorithm=histogram", "--object-id", shas[2], shas[1], shas[3] }
+  local code, lines = git(vim.fs.dirname(file), args)
+  if code >= 128 then
+    return {}
+  end
+  local blocks = parse(lines)
+  for i, block in ipairs(blocks) do
+    block.gap = i > 1 and vim.list_slice(lines, blocks[i - 1].finish + 2, block.start) or {}
+  end
+  return blocks
+end
+
+-- a list without its first k and last s items, and those items
+local function split(list, k, s)
+  return vim.list_slice(list, k + 1, #list - s), { vim.list_slice(list, 1, k), vim.list_slice(list, #list - s + 1) }
+end
+
+-- a block of the file may drop the lines both sides share at its ends, and join conflicts closer than 4 lines
+local function context(ancestors, block, used)
+  for i = 1, #ancestors do
+    local run = { ours = {}, base = {}, theirs = {} }
+    for j = i, #ancestors do
+      if j > i and #ancestors[j].gap > 3 then
+        break
+      end
+      for _, side in ipairs({ "ours", "base", "theirs" }) do
+        vim.list_extend(run[side], j > i and ancestors[j].gap or {})
+        vim.list_extend(run[side], ancestors[j][side] or {})
+      end
+      for k = 0, #run.ours - #block.ours do
+        local s = #run.ours - #block.ours - k
+        local ours, ours_ends = split(run.ours, k, s)
+        local theirs, theirs_ends = split(run.theirs, k, s)
+        local match = vim.deep_equal({ ours, theirs, ours_ends }, { block.ours, block.theirs, theirs_ends })
+        if match and not used[i .. ":" .. j] then
+          used[i .. ":" .. j] = true
+          return run, k, s
+        end
+      end
+    end
+  end
+end
+
+local function text(lines)
+  return #lines == 0 and "" or table.concat(lines, "\n") .. "\n"
+end
+
+-- the changes from base to side, a change of n lines into n lines counting as n one-line changes
+local function changes(base, side)
+  local out = {}
+  for _, h in ipairs(vim.text.diff(text(base), text(side), { result_type = "indices", algorithm = "histogram" })) do
+    local a0 = h[2] == 0 and h[1] or h[1] - 1
+    local b0 = h[4] == 0 and h[3] or h[3] - 1
+    if h[2] == h[4] then
+      for i = 0, h[2] - 1 do
+        table.insert(out, { a0 = a0 + i, a1 = a0 + i + 1, lines = { side[b0 + i + 1] } })
+      end
+    else
+      table.insert(out, { a0 = a0, a1 = a0 + h[2], lines = vim.list_slice(side, b0 + 1, b0 + h[4]) })
+    end
+  end
+  return out
+end
+
+-- touching changes clash unless both replace lines and add none in common: an insertion next to the other
+-- side's change is a real conflict
+local function touching_clash(prev, h)
+  local shared = vim.iter(h.lines):any(function(line) return vim.tbl_contains(prev.lines, line) end)
+  return prev.a0 == prev.a1 or h.a0 == h.a1 or shared
+end
+
+-- base[a0 .. a1) with the changes applied
+local function apply(base, a0, a1, hunks)
+  local out, pos = {}, a0
+  for _, h in ipairs(hunks) do
+    vim.list_extend(out, base, pos + 1, h.a0)
+    vim.list_extend(out, h.lines)
+    pos = h.a1
+  end
+  return vim.list_extend(out, base, pos + 1, a1)
+end
+
+local function marker_line(char, label)
+  return char:rep(7) .. (label ~= "" and " " .. label or "")
+end
+
+-- the base with the changes of both sides; only the changes that clash stay in conflict, as smaller blocks
+local function merge_lines(base, ours, theirs, block)
+  local hunks = {}
+  for side, list in pairs({ ours = changes(base, ours), theirs = changes(base, theirs) }) do
+    for _, h in ipairs(list) do
+      h.side = side
+      table.insert(hunks, h)
+    end
+  end
+  table.sort(hunks, function(x, y) return x.a0 < y.a0 or x.a0 == y.a0 and x.a1 < y.a1 end)
+  local groups = {}
+  for _, h in ipairs(hunks) do
+    local group = groups[#groups]
+    local prev = group and group.hunks[#group.hunks]
+    local function touches(p) return p.a1 == h.a0 and touching_clash(p, h) end
+    if prev and prev.a0 == h.a0 and prev.a1 == h.a1 and vim.deep_equal(prev.lines, h.lines) then
+      prev.side = "both"
+    elseif group and (h.a0 < group.a1 or vim.iter(group.hunks):any(touches)) then
+      table.insert(group.hunks, h)
+      group.a1 = math.max(group.a1, h.a1)
+    else
+      table.insert(groups, { a0 = h.a0, a1 = h.a1, hunks = { h } })
+    end
+  end
+  local out, pos = {}, 0
+  for _, group in ipairs(groups) do
+    local function version(side)
+      local kept = vim.tbl_filter(function(h) return h.side == side or h.side == "both" end, group.hunks)
+      return apply(base, group.a0, group.a1, kept)
+    end
+    local original, mine, other = vim.list_slice(base, group.a0 + 1, group.a1), version("ours"), version("theirs")
+    vim.list_extend(out, base, pos + 1, group.a0)
+    if vim.deep_equal(mine, other) or vim.deep_equal(other, original) then
+      vim.list_extend(out, mine)
+    elseif vim.deep_equal(mine, original) then
+      vim.list_extend(out, other)
+    else
+      table.insert(out, marker_line("<", block.ours_label))
+      vim.list_extend(out, mine)
+      table.insert(out, "=======")
+      vim.list_extend(out, other)
+      table.insert(out, marker_line(">", block.theirs_label))
+    end
+    pos = group.a1
+  end
+  return vim.list_extend(out, base, pos + 1, #base)
+end
+
+local function auto_merge()
+  local buf, win = target()
+  local blocks = parse(lines_of(buf))
+  if #blocks == 0 then
+    return vim.notify("No conflict")
+  end
+  local file = vim.api.nvim_buf_get_name(buf)
+  local shas = file ~= "" and stages(file) or {}
+  local ancestors = shas[1] and shas[2] and shas[3] and ancestor_blocks(file, shas) or {}
+  local used, edits, resolved, orphans = {}, {}, 0, 0
+  for _, block in ipairs(blocks) do
+    local run, k, s = context(ancestors, block, used)
+    if not run then
+      run, k, s = { ours = block.ours, base = block.base, theirs = block.theirs }, 0, 0
+    end
+    local merged = vim.deep_equal(run.ours, run.theirs) and run.ours
+      or run.base and merge_lines(run.base, run.ours, run.theirs, block)
+    local middle, ends = split(merged or {}, k, s)
+    local rest = parse(middle)
+    local unchanged = #rest == 1 and #middle == #block.ours + #block.theirs + 3
+      and vim.deep_equal({ rest[1].ours, rest[1].theirs }, { block.ours, block.theirs })
+    -- the lines left out are already around the block in the file
+    if merged and not unchanged and vim.deep_equal(ends, select(2, split(run.ours, k, s))) then
+      table.insert(edits, 1, { block = block, lines = middle })
+      resolved = resolved + (#rest == 0 and 1 or 0)
+    elseif not run.base then
+      orphans = orphans + 1
+    end
+  end
+  for _, edit in ipairs(edits) do
+    vim.api.nvim_buf_set_lines(buf, edit.block.start, edit.block.finish + 1, false, edit.lines)
+  end
+  local left = parse(lines_of(buf))
+  if left[1] then
+    vim.api.nvim_win_set_cursor(win, { left[1].start + 1, 0 })
+  end
+  watch(buf)
+  local summary = "%d of %d conflicts resolved, %d reduced; %d left (%d without common version)"
+  vim.notify(summary:format(resolved, #blocks, #edits - resolved, #left, orphans))
+end
+
+-- the files still conflicted for git, with their conflicts (unsaved changes included)
+local function conflicted_files()
+  local root = vim.fs.root(0, ".git") or vim.fn.getcwd()
+  local _, paths = git(root, { "diff", "--name-only", "--diff-filter=U" })
+  return vim.tbl_map(function(path)
+    local file = vim.fs.joinpath(root, path)
+    local buf = vim.fn.bufnr(file)
+    local ok, lines = pcall(vim.fn.readfile, file)
+    local blocks = parse(buf ~= -1 and vim.api.nvim_buf_is_loaded(buf) and lines_of(buf) or ok and lines or {})
+    return { path = path, file = file, count = #blocks, lnum = blocks[1] and blocks[1].start + 1 or 1 }
+  end, paths)
+end
+
+local pick_file
+
+-- carry on: once a file has no conflict left, closing its view lists the remaining ones
+local function close_view(view, carry_on)
+  if views[view.tab] ~= view then
+    return
+  end
+  views[view.tab] = nil
+  if not vim.api.nvim_tabpage_is_valid(view.tab) then
+    return
+  end
+  -- the file stays open once the merge tab is gone
+  if #vim.api.nvim_list_tabpages() == 1 then
+    vim.cmd("tab sbuffer " .. view.buf .. " | diffoff | setlocal winbar= winhighlight=")
+  end
+  local current = vim.api.nvim_get_current_tabpage() == view.tab
+  vim.cmd.tabclose(vim.api.nvim_tabpage_get_number(view.tab))
+  if current and vim.api.nvim_tabpage_is_valid(view.origin) then
+    vim.api.nvim_set_current_tabpage(view.origin)
+  end
+  if carry_on and #parse(lines_of(view.buf)) == 0 then
+    if vim.iter(conflicted_files()):any(function(f) return f.count > 0 end) then
+      vim.schedule(pick_file)
+    else
+      vim.notify("No conflict left: save the files and stage them (git add)")
+    end
+  end
+end
+
+local function open_view()
+  local view = view_of(vim.api.nvim_get_current_win())
+  if view then
+    return close_view(view, true)
+  end
+  local buf = vim.api.nvim_get_current_buf()
+  local file = vim.api.nvim_buf_get_name(buf)
+  local shas = file ~= "" and stages(file) or {}
+  if not (shas[2] and shas[3]) then
+    return pick_file()
+  end
+  local blocks = parse(lines_of(buf))
+  local first = blocks[1] or { ours_label = "", theirs_label = "" }
+  local origin = vim.api.nvim_get_current_tabpage()
+  vim.cmd("tab split")
+  local center = vim.api.nvim_get_current_win()
+  local function pane(stage, name, label, split_side)
+    local side = vim.api.nvim_create_buf(false, true)
+    local _, lines = git(vim.fs.dirname(file), { "cat-file", "blob", shas[stage] })
+    vim.api.nvim_buf_set_lines(side, 0, -1, false, lines)
+    vim.bo[side].bufhidden, vim.bo[side].modifiable, vim.bo[side].filetype = "wipe", false, vim.bo[buf].filetype
+    vim.b[side].merge_pane = true
+    pcall(vim.api.nvim_buf_set_name, side, ("merge://%s/%s"):format(name:lower(), vim.fn.fnamemodify(file, ":.")))
+    local win = vim.api.nvim_open_win(side, false, { split = split_side, win = center })
+    vim.wo[win].winbar = title(named(name, label))
+    return win
+  end
+  local ours = pane(2, "Ours", first.ours_label, "left")
+  local theirs = pane(3, "Theirs", first.theirs_label, "right")
+  vim.cmd("wincmd =")
+  for _, win in ipairs({ ours, center, theirs }) do
+    vim.api.nvim_win_call(win, function() vim.cmd("diffthis") end)
+  end
+  -- the sides show the changes, the file in the middle shows the conflict colours
+  vim.wo[center].winhighlight = "DiffAdd:ConflictNone,DiffChange:ConflictNone,DiffText:ConflictNone"
+  local tab = vim.api.nvim_get_current_tabpage()
+  views[tab] = { tab = tab, origin = origin, buf = buf, wins = { ours, center, theirs } }
+  watch(buf)
+  if blocks[1] then
+    vim.api.nvim_win_set_cursor(center, { blocks[1].start + 1, 0 })
+  end
+end
+
+pick_file = function()
+  local files = conflicted_files()
+  if #files == 0 then
+    return vim.notify("No conflicted file")
+  end
+  local actions, state = require("telescope.actions"), require("telescope.actions.state")
+  local config = require("telescope.config")
+  require("telescope.pickers")
+    .new({}, {
+      prompt_title = "Conflicted files",
+      finder = require("telescope.finders").new_table({
+        results = files,
+        entry_maker = function(f)
+          local status = f.count > 0 and ("%d conflicts"):format(f.count) or "resolved, to stage"
+          return { value = f, ordinal = f.path, display = f.path .. "  " .. status, filename = f.file, lnum = f.lnum }
+        end,
+      }),
+      sorter = config.values.generic_sorter({}),
+      previewer = config.values.grep_previewer({}),
+      attach_mappings = function(prompt_bufnr)
+        actions.select_default:replace(function()
+          local entry = state.get_selected_entry()
+          actions.close(prompt_bufnr)
+          if entry then
+            vim.cmd.edit(vim.fn.fnameescape(entry.filename))
+            open_view()
+          end
+        end)
+        return true
+      end,
+    })
+    :find()
+end
+
+return {
+  "nvim-telescope/telescope.nvim",
+  init = function()
+    set_colors()
+    local group = vim.api.nvim_create_augroup("conflicts", {})
+    vim.api.nvim_create_autocmd("ColorScheme", { group = group, callback = set_colors })
+    vim.api.nvim_create_autocmd("BufReadPost", {
+      group = group,
+      callback = function(ev)
+        local found = vim.api.nvim_buf_call(ev.buf, function() return vim.fn.search([[^<<<<<<<\( \|$\)]], "nw") end)
+        if vim.bo[ev.buf].buftype == "" and found > 0 then
+          watch(ev.buf)
+        end
+      end,
+    })
+    -- closing any pane closes the whole merge view
+    vim.api.nvim_create_autocmd("WinClosed", {
+      group = group,
+      callback = function(ev)
+        local view = view_of(tonumber(ev.match))
+        if view then
+          vim.schedule(function() close_view(view, true) end)
+        end
+      end,
+    })
+    -- another buffer opened in a pane leaves the merge view and shows up in the original tab
+    vim.api.nvim_create_autocmd("BufWinEnter", {
+      group = group,
+      callback = function(ev)
+        local win = vim.api.nvim_get_current_win()
+        local view = view_of(win)
+        if view and ev.buf ~= view.buf and not vim.b[ev.buf].merge_pane then
+          local cursor = vim.api.nvim_win_get_cursor(win)
+          vim.schedule(function()
+            close_view(view)
+            vim.api.nvim_win_set_buf(0, ev.buf)
+            pcall(vim.api.nvim_win_set_cursor, 0, cursor)
+          end)
+        end
+      end,
+    })
+  end,
+  keys = {
+    { "<leader>mm", open_view, desc = "Merge view" },
+    { "<leader>mo", function() keep("ours") end, desc = "Keep ours" },
+    { "<leader>mt", function() keep("theirs") end, desc = "Keep theirs" },
+    { "<leader>mb", function() keep("both") end, desc = "Keep both" },
+    { "<leader>mn", function() keep("none") end, desc = "Keep none" },
+    { "<leader>mj", function() jump(1) end, desc = "Next conflict" },
+    { "<leader>mk", function() jump(-1) end, desc = "Previous conflict" },
+    { "<leader>ma", auto_merge, desc = "Resolve simple conflicts" },
+  },
+}
