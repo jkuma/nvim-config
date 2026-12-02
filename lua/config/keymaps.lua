@@ -34,7 +34,7 @@ map("n", "q", function()
   vim.schedule(function() vim.api.nvim_win_close(win, false) end)
   return ""
 end, { expr = true })
-map("n", "<leader>Q", "<cmd>confirm qall<CR>", { desc = "Quit" })
+map("n", "<leader>Q", "<cmd>qall<CR>", { desc = "Quit" })
 map("n", "<leader>cd", vim.diagnostic.open_float, { desc = "Line diagnostic" })
 
 local function search_selection()

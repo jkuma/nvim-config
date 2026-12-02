@@ -44,7 +44,7 @@ sudo pacman -S --needed neovim tree-sitter-cli ripgrep fd tig npm go rust rust-s
 
 | Language | Server | Format on save |
 |---|---|---|
-| Go | gopls (staticcheck) | goimports, gofmt |
+| Go | gopls (staticcheck) | goimports |
 | Rust | rust-analyzer (clippy) | rustfmt |
 | TypeScript, JavaScript | vtsls, eslint | prettierd when the project has a prettier config, else the language server |
 | Lua | lua_ls | stylua |
