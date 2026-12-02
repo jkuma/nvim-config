@@ -10,6 +10,7 @@ return {
       "typescript", "tsx", "javascript", "jsdoc", "json", "html", "css",
       "lua", "luadoc", "vim", "vimdoc", "query",
       "markdown", "markdown_inline", "bash", "yaml", "helm", "gotmpl", "diff", "regex",
+      "proto", "graphql", "sql", "dockerfile", "make",
     })
 
     vim.api.nvim_create_autocmd("FileType", {

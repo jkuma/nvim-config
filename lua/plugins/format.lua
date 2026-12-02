@@ -29,6 +29,8 @@ return {
       html = prettier,
       yaml = prettier,
       markdown = prettier,
+      -- the language server would format with buf, which the protos do not follow
+      proto = { lsp_format = "never" },
     },
     formatters = {
       prettierd = { require_cwd = true },

@@ -50,6 +50,8 @@ sudo pacman -S --needed neovim tree-sitter-cli ripgrep fd tig npm go rust rust-s
 | Lua | lua_ls | stylua |
 | Helm charts | helm_ls (helm lint, Kubernetes schema checks, values completion) | none |
 | GraphQL | graphql-lsp, in gqlgen projects (schema files listed in `gqlgen.yml`) | none |
+| Protobuf | buf (go to definition, compile errors; the `buf lint` rules are not shown) | none |
+| GitHub Actions workflows | gh-actions-language-server (keys, `${{ }}` expressions, documentation on hover) | prettierd when the project has a prettier config |
 
 The GraphQL server depends on the schema being valid: a reference to an unknown type turns it off until fixed, while a rule violation (such as a deprecated field implementing a non-deprecated interface field) only stops query validation.
 

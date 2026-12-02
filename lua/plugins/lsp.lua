@@ -50,6 +50,16 @@ return {
 
       vim.lsp.config("helm_ls", { workspace_required = true })
 
+      -- the protos do not follow the buf lint rules; compile errors still show
+      vim.lsp.config("buf_ls", {
+        handlers = {
+          ["textDocument/publishDiagnostics"] = function(err, result, ctx)
+            result.diagnostics = vim.tbl_filter(function(d) return d.source ~= "buf lint" end, result.diagnostics)
+            vim.lsp.diagnostic.on_publish_diagnostics(err, result, ctx)
+          end,
+        },
+      })
+
       vim.lsp.config("graphql", {
         -- the server resolves the schema against its working directory
         cmd = function(dispatchers, config)
@@ -64,7 +74,9 @@ return {
       })
 
       require("mason-lspconfig").setup({
-        ensure_installed = { "gopls", "rust_analyzer", "vtsls", "eslint", "lua_ls", "helm_ls", "graphql" },
+        ensure_installed = {
+          "gopls", "rust_analyzer", "vtsls", "eslint", "lua_ls", "helm_ls", "graphql", "buf_ls", "gh_actions_ls",
+        },
         -- the YAML server only checks Helm templates
         automatic_enable = { exclude = { "yamlls" } },
       })
