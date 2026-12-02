@@ -84,6 +84,8 @@ return {
       MiniIcons.mock_nvim_web_devicons()
       require("mini.pairs").setup()
       require("mini.statusline").setup()
+      require("mini.tabline").setup({ show_icons = false })
+      require("mini.bufremove").setup()
     end,
   },
   {

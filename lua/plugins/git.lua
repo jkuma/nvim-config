@@ -38,6 +38,7 @@ return {
           local source = vim.api.nvim_win_get_buf(vim.fn.win_getid(vim.fn.winnr("l")))
           tig_show_line(source, vim.fn.line("."))
         end, { buffer = ev.buf, nowait = true, desc = "Open commit in tig" })
+        vim.keymap.set("n", "q", "<cmd>quit<CR>", { buffer = ev.buf, nowait = true, desc = "Close blame" })
       end,
     })
   end,

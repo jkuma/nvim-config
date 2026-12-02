@@ -7,8 +7,15 @@ map("n", "<C-j>", "<C-w>j", { desc = "Lower window" })
 map("n", "<C-k>", "<C-w>k", { desc = "Upper window" })
 map("n", "<C-l>", "<C-w>l", { desc = "Right window" })
 
+map("n", "<S-h>", "<cmd>bprevious<CR>", { desc = "Previous buffer" })
+map("n", "<S-l>", "<cmd>bnext<CR>", { desc = "Next buffer" })
+
 map("n", "<leader>w", "<cmd>write<CR>", { desc = "Save" })
-map("n", "<leader>q", "<cmd>quit<CR>", { desc = "Quit" })
+-- a file closes its tab and keeps the window layout; a tool window (tree, blame, help...) closes
+map("n", "<leader>q", function()
+  if vim.bo.buflisted then require("mini.bufremove").delete() else vim.cmd.quit() end
+end, { desc = "Close buffer" })
+map("n", "<leader>Q", "<cmd>confirm qall<CR>", { desc = "Quit" })
 map("n", "<leader>cd", vim.diagnostic.open_float, { desc = "Line diagnostic" })
 
 local function search_selection()
