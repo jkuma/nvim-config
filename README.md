@@ -61,7 +61,7 @@ In Helm templates, `%` jumps between the start of a block (`if`, `with`, `range`
 
 The leader is `Space`: press it and wait for a menu of every binding.
 
-Searches open in a large popup with the code preview on top and the results and prompt below (the list alone when the window is under 40 lines high); `Ctrl-u` / `Ctrl-d` scroll the preview.
+Searches open in a large popup with the code preview on top and the results and prompt below (the list alone when the window is under 40 lines high); `Ctrl-u` / `Ctrl-d` scroll the preview. Above the code, the preview of a match (grep, references, symbols, diagnostics) shows the line of the function or method it is in.
 
 ### Moving around
 

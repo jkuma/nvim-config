@@ -42,6 +42,70 @@ local function paste_from_register(put)
     :find()
 end
 
+-- the last file parsed, reused while moving between its matches
+local parsed = {}
+
+local function is_function(node)
+  local type = node:type()
+  return (type:find("function") or type:find("method") or type == "func_literal") and not type:find("call")
+end
+
+-- the line of the function or method around a line of a file, read from disk
+local function enclosing_function(file, lnum)
+  local stat = vim.uv.fs_stat(file)
+  local lang = vim.treesitter.language.get_lang(vim.filetype.match({ filename = file }) or "")
+  -- generated files of several megabytes would take a second to parse on each selection
+  if not (stat and stat.size < 1024 * 1024 and lang) then
+    return ""
+  end
+  local version = file .. stat.mtime.sec .. "." .. stat.mtime.nsec
+  if parsed.version ~= version then
+    local lines = vim.fn.readfile(file)
+    local ok, parser = pcall(vim.treesitter.get_string_parser, table.concat(lines, "\n"), lang)
+    parsed = { version = version, lines = lines, tree = ok and parser:parse()[1] }
+  end
+  local lines = parsed.lines
+  if not (parsed.tree and lines[lnum]) then
+    return ""
+  end
+  local col = (lines[lnum]:find("%S") or 1) - 1
+  local node = parsed.tree:root():named_descendant_for_range(lnum - 1, col, lnum - 1, col)
+  while node and not is_function(node) do
+    node = node:parent()
+  end
+  return node and vim.trim(lines[node:start() + 1]) or ""
+end
+
+local function with_context(previewer)
+  local preview = previewer.preview
+  function previewer:preview(entry, status)
+    preview(self, entry, status)
+    -- the picker can be closed by then
+    if not (self.state and vim.api.nvim_win_is_valid(self.state.winid)) then
+      return
+    end
+    local win, winbar = self.state.winid, ""
+    -- no selection, or a file entry (find files, recent files): no line to give context to
+    local file = entry and entry.lnum and require("telescope.from_entry").path(entry, false, false)
+    if file then
+      local text = enclosing_function(file, entry.lnum)
+      -- cut on the right: the name comes first in a long signature
+      local width = vim.api.nvim_win_get_width(win) - 2
+      if vim.fn.strdisplaywidth(text) > width then
+        text = vim.fn.strcharpart(text, 0, width - 1) .. "…"
+      end
+      winbar = " " .. text:gsub("%%", "%%%%")
+    end
+    -- the picker finishes setting up its windows after the first preview
+    vim.schedule(function()
+      if vim.api.nvim_win_is_valid(win) then
+        vim.wo[win].winbar = winbar
+      end
+    end)
+  end
+  return previewer
+end
+
 return {
   {
     "stevearc/oil.nvim",
@@ -84,6 +148,8 @@ return {
       require("telescope").setup({
         defaults = {
           cache_picker = { num_pickers = 20, ignore_empty_prompt = true },
+          grep_previewer = function(opts) return with_context(require("telescope.previewers").vim_buffer_vimgrep.new(opts)) end,
+          qflist_previewer = function(opts) return with_context(require("telescope.previewers").vim_buffer_qflist.new(opts)) end,
           layout_strategy = "vertical",
           layout_config = {
             vertical = { width = 0.95, height = 0.95, preview_height = 0.6 },
