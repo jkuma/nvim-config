@@ -18,7 +18,7 @@ end
 
 local themes = {
   "tokyonight-night", "tokyonight-storm", "tokyonight-moon", "tokyonight-day",
-  "jb", "darcula-dark", "darcula-solid", "dracula", "gruvbox",
+  "onedark",
 }
 
 local function pick_theme()
@@ -74,9 +74,7 @@ return {
       },
     },
   },
-  { "ellisonleao/gruvbox.nvim", lazy = true },
-  { "nickkadutskyi/jb.nvim", lazy = true },
-  { "xiantang/darcula-dark.nvim", lazy = true },
+  { "navarasu/onedark.nvim", lazy = true },
   {
     "nvim-mini/mini.nvim",
     config = function()

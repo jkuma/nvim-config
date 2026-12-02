@@ -100,7 +100,7 @@ Open files are shown as tabs at the top: `Shift-h` / `Shift-l` go to the previou
 | `Space c d` | Diagnostic of the current line |
 | `Space c f` | Format |
 | `Space t f` / `t h` | Toggle format on save / inlay hints |
-| `Space t c` | Colour theme picker with live preview: tokyonight (night, storm, moon, day), JetBrains-like `jb` and `darcula-dark`, `darcula-solid`, `dracula`, `gruvbox`; the choice is kept across sessions |
+| `Space t c` | Colour theme picker with live preview: tokyonight (night, storm, moon, day) and onedark; the choice is kept across sessions |
 | `Space t b` | Switch between dark and light background, also kept |
 
 ### Completion
