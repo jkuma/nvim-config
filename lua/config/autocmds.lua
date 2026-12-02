@@ -1,3 +1,9 @@
+-- like the other tool windows, help and quickfix close with q
+vim.api.nvim_create_autocmd("FileType", {
+  pattern = { "help", "qf" },
+  callback = function(ev) vim.keymap.set("n", "q", "<cmd>close<CR>", { buffer = ev.buf, desc = "Close" }) end,
+})
+
 vim.api.nvim_create_autocmd("TextYankPost", {
   callback = function()
     vim.hl.on_yank()

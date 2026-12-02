@@ -46,7 +46,7 @@ return {
   {
     "stevearc/oil.nvim",
     lazy = false,
-    opts = { view_options = { show_hidden = true } },
+    opts = { view_options = { show_hidden = true }, keymaps = { q = { "actions.close", mode = "n" } } },
     keys = { { "-", "<cmd>Oil<CR>", desc = "Parent directory" } },
   },
   {

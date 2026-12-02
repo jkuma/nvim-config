@@ -11,10 +11,29 @@ map("n", "<S-h>", "<cmd>bprevious<CR>", { desc = "Previous buffer" })
 map("n", "<S-l>", "<cmd>bnext<CR>", { desc = "Next buffer" })
 
 map("n", "<leader>w", "<cmd>write<CR>", { desc = "Save" })
--- a file closes its tab and keeps the window layout; a tool window (tree, blame, help...) closes
+-- in a diff opened by a tool, the window of the tool's side (git index version...), not the file's
+local function diff_tool_window()
+  return vim.wo.diff and vim.iter(vim.api.nvim_tabpage_list_wins(0)):find(function(win)
+    return vim.wo[win].diff and vim.bo[vim.api.nvim_win_get_buf(win)].buftype ~= ""
+  end)
+end
+
+-- closes the current file's tab and keeps the window layout; tool windows close with q
 map("n", "<leader>q", function()
-  if vim.bo.buflisted then require("mini.bufremove").delete() else vim.cmd.quit() end
+  if vim.bo.buftype == "" and not diff_tool_window() then
+    require("mini.bufremove").delete()
+  end
 end, { desc = "Close buffer" })
+-- q closes a diff opened by a tool, like the other tool windows; elsewhere it records macros
+map("n", "q", function()
+  local win = diff_tool_window()
+  if not win then
+    return "q"
+  end
+  -- a window cannot be closed while the mapping is evaluated
+  vim.schedule(function() vim.api.nvim_win_close(win, false) end)
+  return ""
+end, { expr = true })
 map("n", "<leader>Q", "<cmd>confirm qall<CR>", { desc = "Quit" })
 map("n", "<leader>cd", vim.diagnostic.open_float, { desc = "Line diagnostic" })
 

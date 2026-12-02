@@ -71,8 +71,8 @@ Open files are shown as tabs at the top: `Shift-h` / `Shift-l` go to the previou
 
 | Binding | Action |
 |---|---|
-| `-` | File explorer on the current directory (edit names, then `:w`) |
-| `Space e` | File tree on the left, opened on the current file; names of changed files and of the folders holding them are coloured by git status |
+| `-` | File explorer on the current directory (edit names, then `:w`; `q` closes) |
+| `Space e` | File tree on the left, opened on the current file; names of changed files and of the folders holding them are coloured by git status (`q` closes) |
 | `Space Space` | Find files |
 | `Space f g` / `f w` | Grep the project (from the file tree, only the folder under the cursor) / the word under the cursor |
 | `Space f b` / `f o` | Open buffers / recent files |
@@ -117,8 +117,8 @@ Open files are shown as tabs at the top: `Shift-h` / `Shift-l` go to the previou
 | `Space g p` / `g s` / `g r` | Preview / stage / reset hunk |
 | `Space g i` | Previous version of the hunk under the cursor shown in place, above the new lines, changed words highlighted; it goes away when the cursor moves |
 | `Space g b` | Blame of the file in a side column: commit, author, date and message for each block of lines (`t` opens the commit in tig, `Enter` lists the other actions, `q` closes) |
-| `Space g B` / `g d` | Blame the current line / diff file |
+| `Space g B` / `g d` | Blame the current line / diff file against the index (`q` closes the diff and keeps the file) |
 | `Space g t` | Commit of the current line in tig (`q` closes) |
 | `Ctrl-h/j/k/l` | Move between windows |
 | `Space w` | Save |
-| `Space q` / `Space Q` | Close the current file (its tab), or the window of a tool such as the file tree, blame or help / quit Neovim, asking what to do with unsaved files; `Ctrl-w c` closes a split window |
+| `Space q` / `Space Q` | Close the current file (its tab) and keep the window layout / quit Neovim, asking what to do with unsaved files. Tool windows (file tree and explorer, blame, diff, help, quickfix, side search) close with `q`; `Ctrl-w c` closes a split window |
