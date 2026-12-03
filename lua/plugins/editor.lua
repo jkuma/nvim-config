@@ -136,6 +136,7 @@ return {
       { "<leader>fw", "<cmd>Telescope grep_string<CR>", desc = "Word under cursor" },
       { "<leader>fb", "<cmd>Telescope buffers<CR>", desc = "Open buffers" },
       { "<leader>fo", "<cmd>Telescope oldfiles<CR>", desc = "Recent files" },
+      { "<leader>fc", "<cmd>Telescope git_status<CR>", desc = "Changed files" },
       { "<leader>fd", "<cmd>Telescope diagnostics<CR>", desc = "Diagnostics" },
       { "<leader>fh", "<cmd>Telescope help_tags<CR>", desc = "Help" },
       { "<leader>fk", "<cmd>Telescope keymaps<CR>", desc = "Keymaps" },

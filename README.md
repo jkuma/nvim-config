@@ -78,6 +78,7 @@ Open files are shown as tabs at the top: `Shift-h` / `Shift-l` go to the previou
 | `Space Space` | Find files |
 | `Space f g` / `f w` | Grep the project (from the file tree, only the folder under the cursor) / the word under the cursor |
 | `Space f b` / `f o` | Open buffers / recent files |
+| `Space f c` | Files changed since the last commit (`~` modified, `+` added, `-` deleted, `?` untracked), their diff in the preview; `Tab` stages or unstages the file |
 | `Space f d` / `f h` / `f k` | Diagnostics / help / key bindings |
 | `Space f p` | Searches of the session, newest first, reopened with their results |
 | `Ctrl-s` (in grep) | Cycle case: smart / sensitive / ignore |
