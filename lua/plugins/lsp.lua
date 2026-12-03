@@ -96,6 +96,7 @@ return {
           map("gW", tb.lsp_dynamic_workspace_symbols, "Workspace symbols")
           map("<leader>ca", vim.lsp.buf.code_action, "Code actions")
           map("<leader>cr", vim.lsp.buf.rename, "Rename")
+          map("<leader>cR", "<cmd>lsp restart<cr>", "Restart language servers")
           map("<leader>th", function()
             local on = vim.lsp.inlay_hint.is_enabled({ bufnr = ev.buf })
             vim.lsp.inlay_hint.enable(not on, { bufnr = ev.buf })
