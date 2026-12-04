@@ -133,7 +133,7 @@ In a file with conflict markers, each side of a conflict is coloured and labelle
 
 | Binding | Action |
 |---|---|
-| `Space m m` | On a conflicted file, a three-way view in a new tab: your version on the left, the file to resolve in the middle, the incoming version on the right; `q` closes it, so does `Space m m` again. Elsewhere (file explorer, another file), the list of conflicted files with their number of conflicts and a preview of the first one; `Enter` opens its three-way view. Once a file has no conflict left, closing its view brings the list back on the remaining ones |
+| `Space m m` | On a conflicted file, a three-way view in a new tab: your version on the left, the file to resolve in the middle, the incoming version on the right; `q` closes it, so does `Space m m` again. Elsewhere (file explorer, another file), the list of conflicted files with their number of conflicts and a preview of the first one; `Enter` opens its three-way view. A file that only one side has (deleted or added on one side) opens as it is, with a reminder to keep it (`git add`) or remove it (`git rm`). Once a file has no conflict left, closing its view brings the list back on the remaining ones |
 | `Space m o` / `m t` / `m b` / `m n` | Keep your side / the incoming side / both / none for the conflict under the cursor (from any pane of the three-way view) |
 | `Space m j` / `m k` | Next / previous conflict |
 | `Space m a` | Resolve what can be resolved in the file's conflicts: identical sides, a side left unchanged, changes on different lines; where only some lines clash, the other changes are applied and the conflict shrinks to those lines. A summary tells how many conflicts were resolved and reduced |
