@@ -32,12 +32,15 @@ local function pick_theme()
     }),
     sorter = require("telescope.config").values.generic_sorter({}),
     attach_mappings = function(prompt_bufnr)
-      actions.select_default:replace(function()
-        if state.get_selected_entry() then
-          before = nil
-        end
-        actions.close(prompt_bufnr)
-      end)
+      -- a theme is not a file: every way of opening the selection just applies it
+      for _, select in ipairs({ "select_default", "select_horizontal", "select_vertical", "select_tab" }) do
+        actions[select]:replace(function()
+          if state.get_selected_entry() then
+            before = nil
+          end
+          actions.close(prompt_bufnr)
+        end)
+      end
       return true
     end,
   })
