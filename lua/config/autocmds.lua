@@ -10,6 +10,14 @@ vim.api.nvim_create_autocmd("TextYankPost", {
   end,
 })
 
+-- files changed on disk show up without leaving Neovim; checked only when idle in Normal mode
+vim.uv.new_timer():start(1000, 1000, vim.schedule_wrap(function()
+  local mode = vim.api.nvim_get_mode()
+  if mode.mode == "n" and not mode.blocking and vim.fn.getcmdwintype() == "" then
+    vim.cmd.checktime()
+  end
+end))
+
 local search_keys = { n = true, N = true, ["*"] = true, ["#"] = true, ["/"] = true, ["?"] = true }
 
 -- search highlights last only while jumping between matches
