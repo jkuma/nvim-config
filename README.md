@@ -20,6 +20,7 @@ The first launch installs the plugins, language servers, formatters and Treesitt
 - [tree-sitter CLI](https://github.com/tree-sitter/tree-sitter) to build parsers
 - [ripgrep](https://github.com/BurntSushi/ripgrep) and [fd](https://github.com/sharkdp/fd) for search
 - [tig](https://jonas.github.io/tig/) to open commits
+- [mergiraf](https://codeberg.org/mergiraf/mergiraf) (optional) to resolve merge conflicts along the code syntax
 - npm for the TypeScript tooling
 - Go, and Rust with `rustfmt`, `clippy` and the standard library sources
 - A [Nerd Font](https://www.nerdfonts.com/) selected in the terminal
@@ -28,7 +29,7 @@ The first launch installs the plugins, language servers, formatters and Treesitt
 On Arch Linux:
 
 ```sh
-sudo pacman -S --needed neovim tree-sitter-cli ripgrep fd tig npm go rust rust-src ttf-jetbrains-mono-nerd
+sudo pacman -S --needed neovim tree-sitter-cli ripgrep fd tig mergiraf npm go rust rust-src ttf-jetbrains-mono-nerd
 ```
 
 ## Layout
@@ -133,9 +134,9 @@ In a file with conflict markers, each side of a conflict is coloured and labelle
 
 | Binding | Action |
 |---|---|
-| `Space m m` | On a conflicted file, a three-way view in a new tab: your version on the left, the file to resolve in the middle, the incoming version on the right; `q` closes it, so does `Space m m` again. Elsewhere (file explorer, another file), the list of conflicted files with their number of conflicts and a preview of the first one; `Enter` opens its three-way view. A file that only one side has (deleted or added on one side) opens as it is, with a reminder to keep it (`git add`) or remove it (`git rm`). Once a file has no conflict left, closing its view brings the list back on the remaining ones |
-| `Space m o` / `m t` / `m b` / `m n` | Keep your side / the incoming side / both / none for the conflict under the cursor (from any pane of the three-way view) |
+| `Space m m` | On a conflicted file, a three-way view in a new tab: your version on the left, the file to resolve in the middle, the incoming version on the right; `q` closes it, so does `Space m m` again. Elsewhere (file explorer, another file), the list of conflicted files with their number of conflicts and a preview of the first one; `Enter` opens its three-way view. A file that only one side has (deleted or added on one side) opens as it is: `Space m o` or `Space m t` keeps it or deletes it like that side, and stages the choice. Once a file has no conflict left, closing its view brings the list back on the remaining ones |
+| `Space m o` / `m t` / `m b` / `m n` | Keep your side / the incoming side / both / none for the conflict under the cursor (from any pane of the three-way view). On a file only one side has, `m o` / `m t` keeps it or deletes it like that side, stages the choice and goes on to the remaining conflicted files |
 | `Space m j` / `m k` | Next / previous conflict |
-| `Space m a` | Resolve what can be resolved in the file's conflicts: identical sides, a side left unchanged, changes on different lines; where only some lines clash, the other changes are applied and the conflict shrinks to those lines. A summary tells how many conflicts were resolved and reduced |
+| `Space m a` | With mergiraf installed and no conflict of the file resolved yet, first merge the whole file along the syntax of its language (imports, fields, functions...); its result is kept only when every conflict is resolved, and is worth comparing with both sides before staging. Otherwise, resolve what can be resolved in the file's conflicts: identical sides, a side left unchanged, changes on different lines; where only some lines clash, the other changes are applied and the conflict shrinks to those lines. A summary tells how many conflicts were resolved and reduced |
 
-Each action is a single step for `u`. Once no conflict is left, save and mark the file as resolved (`git add`).
+Each action is a single step for `u`. Once no conflict is left, save and mark the files as resolved (`git add`), then build and test before committing: changes merged without any conflict can still break each other.

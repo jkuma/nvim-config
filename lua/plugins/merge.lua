@@ -200,7 +200,7 @@ local function context(ancestors, block, used)
         local match = vim.deep_equal({ ours, theirs, ours_ends }, { block.ours, block.theirs, theirs_ends })
         if match and not used[i .. ":" .. j] then
           used[i .. ":" .. j] = true
-          return run, k, s
+          return run, k, s, j - i + 1
         end
       end
     end
@@ -298,6 +298,25 @@ local function merge_lines(base, ours, theirs, block)
   return vim.list_extend(out, base, pos + 1, #base)
 end
 
+-- the whole file merged along the syntax of its language (imports, fields, functions...), if no conflict is left
+local function syntax_merge(file, shas)
+  if vim.fn.executable("mergiraf") == 0 then
+    return nil
+  end
+  local dir = vim.fn.tempname()
+  vim.fn.mkdir(dir, "p")
+  local versions = vim.tbl_map(function(stage)
+    local path = vim.fs.joinpath(dir, tostring(stage))
+    vim.fn.writefile(select(2, git(vim.fs.dirname(file), { "cat-file", "blob", shas[stage] })), path)
+    return path
+  end, { 1, 2, 3 })
+  local out = vim.fs.joinpath(dir, "merged")
+  local result = vim.system({ "mergiraf", "merge", versions[1], versions[2], versions[3], "-p", file, "-o", out }):wait()
+  local merged = result.code == 0 and vim.fn.readfile(out) or nil
+  vim.fn.delete(dir, "rf")
+  return merged
+end
+
 local function auto_merge()
   local buf, win = target()
   local blocks = parse(lines_of(buf))
@@ -307,9 +326,10 @@ local function auto_merge()
   local file = vim.api.nvim_buf_get_name(buf)
   local shas = file ~= "" and stages(file) or {}
   local ancestors = shas[1] and shas[2] and shas[3] and ancestor_blocks(file, shas) or {}
-  local used, edits, resolved, orphans = {}, {}, 0, 0
+  local used, edits, resolved, orphans, found = {}, {}, 0, 0, 0
   for _, block in ipairs(blocks) do
-    local run, k, s = context(ancestors, block, used)
+    local run, k, s, span = context(ancestors, block, used)
+    found = found + (span or 0)
     if not run then
       run, k, s = { ours = block.ours, base = block.base, theirs = block.theirs }, 0, 0
     end
@@ -326,6 +346,15 @@ local function auto_merge()
     elseif not run.base then
       orphans = orphans + 1
     end
+  end
+  -- only while every conflict is still in the file, so that no resolution made by hand is lost
+  local merged = found > 0 and found == #ancestors and syntax_merge(file, shas)
+  if merged then
+    local cursor = vim.api.nvim_win_get_cursor(win)
+    vim.api.nvim_buf_set_lines(buf, 0, -1, false, merged)
+    pcall(vim.api.nvim_win_set_cursor, win, cursor)
+    watch(buf)
+    return vim.notify(("All %d conflicts resolved by mergiraf: compare with both sides before staging"):format(#blocks))
   end
   for _, edit in ipairs(edits) do
     vim.api.nvim_buf_set_lines(buf, edit.block.start, edit.block.finish + 1, false, edit.lines)
@@ -383,6 +412,15 @@ end
 
 local pick_file
 
+-- the conflicted files left, once one is done
+local function next_file()
+  if vim.iter(conflicted_files()):any(function(f) return f.count > 0 or one_sided(f.shas) end) then
+    vim.schedule(pick_file)
+  else
+    vim.notify("No conflict left: save and stage the files (git add), then build and test before committing")
+  end
+end
+
 -- carry on: once a file has no conflict left, closing its view lists the remaining ones
 local function close_view(view, carry_on)
   if views[view.tab] ~= view then
@@ -402,11 +440,7 @@ local function close_view(view, carry_on)
     vim.api.nvim_set_current_tabpage(view.origin)
   end
   if carry_on and #parse(lines_of(view.buf)) == 0 then
-    if vim.iter(conflicted_files()):any(function(f) return f.count > 0 or one_sided(f.shas) end) then
-      vim.schedule(pick_file)
-    else
-      vim.notify("No conflict left: save the files and stage them (git add)")
-    end
+    next_file()
   end
 end
 
@@ -422,7 +456,8 @@ local function open_view(buf)
     return pick_file()
   elseif one_sided(shas) then
     show(buf)
-    return vim.notify(("Keep the file with git add, or remove it with git rm (%s)"):format(one_sided(shas)))
+    local function choice(stage) return shas[stage] and "keeps" or "deletes" end
+    return vim.notify(("File %s: Space m o %s it, Space m t %s it"):format(one_sided(shas), choice(2), choice(3)))
   end
   local origin = vim.api.nvim_get_current_tabpage()
   vim.cmd("tab sbuffer " .. buf)
@@ -454,6 +489,26 @@ local function open_view(buf)
   if blocks[1] then
     vim.api.nvim_win_set_cursor(center, { blocks[1].start + 1, 0 })
   end
+end
+
+-- a file only one side has: kept or deleted like the chosen side, and staged
+local function keep_file(which)
+  local buf = target()
+  local file = vim.api.nvim_buf_get_name(buf)
+  local shas = file ~= "" and #parse(lines_of(buf)) == 0 and stages(file) or {}
+  if not (next(shas) and one_sided(shas)) then
+    return false
+  end
+  local dir, name = vim.fs.dirname(file), vim.fs.basename(file)
+  if shas[which == "ours" and 2 or 3] then
+    vim.api.nvim_buf_call(buf, function() vim.cmd("silent update") end)
+    git(dir, { "add", "--", name })
+  else
+    git(dir, { "rm", "--quiet", "--", name })
+    require("mini.bufremove").wipeout(buf, true)
+  end
+  next_file()
+  return true
 end
 
 pick_file = function()
@@ -538,8 +593,8 @@ return {
   end,
   keys = {
     { "<leader>mm", open_view, desc = "Merge view" },
-    { "<leader>mo", function() keep("ours") end, desc = "Keep ours" },
-    { "<leader>mt", function() keep("theirs") end, desc = "Keep theirs" },
+    { "<leader>mo", function() return keep_file("ours") or keep("ours") end, desc = "Keep ours" },
+    { "<leader>mt", function() return keep_file("theirs") or keep("theirs") end, desc = "Keep theirs" },
     { "<leader>mb", function() keep("both") end, desc = "Keep both" },
     { "<leader>mn", function() keep("none") end, desc = "Keep none" },
     { "<leader>mj", function() jump(1) end, desc = "Next conflict" },
