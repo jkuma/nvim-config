@@ -83,6 +83,7 @@ Open files are shown as tabs at the top: `Shift-h` / `Shift-l` go to the previou
 | `Space f d` / `f h` / `f k` | Diagnostics / help / key bindings |
 | `Space f p` | Searches of the session, newest first, reopened with their results |
 | `Ctrl-s` (in grep) | Cycle case: smart / sensitive / ignore |
+| `Ctrl-s` (in `grr` / `gri` / `gW`) | Hide or show test files and mocks; they are shown when the list opens |
 | `Ctrl-↑` / `Ctrl-↓` (in a search) | Previous / next query, kept across sessions |
 | `Space r` (in Visual mode) | Replace the selection everywhere in the file (whole lines only with `V`): type the new text, or `Ctrl-R 0` to paste the last yank with its line breaks, then `Enter` |
 | `Space R` (in Visual mode) | Same, with the last yank as the new text |

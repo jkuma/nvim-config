@@ -106,6 +106,43 @@ local function with_context(previewer)
   return previewer
 end
 
+-- Test files and test doubles, by naming convention
+local test_files = {
+  "_test%.go$",
+  "_mock%.go$",
+  "%.test%.[cm]?[jt]sx?$",
+  "%.spec%.[cm]?[jt]sx?$",
+  "_spec%.lua$",
+  "/__tests__/",
+  "/tests?/",
+  "/e2e/",
+  "/mocks/",
+}
+local tests_hidden = " · test files hidden"
+
+local function toggle_tests(picker_name)
+  return function(prompt_bufnr, map)
+    map({ "i", "n" }, "<C-s>", function()
+      local state = require("telescope.actions.state")
+      local picker = state.get_current_picker(prompt_bufnr)
+      local title, hidden = picker.prompt_title:gsub(vim.pesc(tests_hidden), "")
+      local line = state.get_current_line()
+      -- the replaced search stays out of the previous-searches list
+      if type(picker.cache_picker) == "table" then
+        picker.cache_picker.disabled = true
+      end
+      require("telescope.actions").close(prompt_bufnr)
+      require("telescope.builtin")[picker_name]({
+        default_text = line,
+        prompt_title = hidden == 0 and title .. tests_hidden or title,
+        file_ignore_patterns = hidden == 0 and test_files or nil,
+        jump_type = "never",
+      })
+    end, { desc = "Show or hide test files" })
+    return true
+  end
+end
+
 return {
   {
     "stevearc/oil.nvim",
@@ -174,6 +211,11 @@ return {
               ["<C-Down>"] = actions.cycle_history_next,
             },
           },
+        },
+        pickers = {
+          lsp_references = { attach_mappings = toggle_tests("lsp_references") },
+          lsp_implementations = { attach_mappings = toggle_tests("lsp_implementations") },
+          lsp_dynamic_workspace_symbols = { attach_mappings = toggle_tests("lsp_dynamic_workspace_symbols") },
         },
       })
       require("telescope").load_extension("fzf")
