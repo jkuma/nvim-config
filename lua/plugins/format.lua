@@ -29,7 +29,7 @@ return {
       html = prettier,
       yaml = prettier,
       markdown = prettier,
-      -- the language server would format with buf, which the protos do not follow
+      -- the protos do not follow the formatting of their language server
       proto = { lsp_format = "never" },
     },
     formatters = {

@@ -50,7 +50,7 @@ return {
 
       vim.lsp.config("helm_ls", { workspace_required = true })
 
-      -- the protos do not follow the buf lint rules; compile errors still show
+      -- the protos do not follow the lint rules; compile errors still show
       vim.lsp.config("buf_ls", {
         handlers = {
           ["textDocument/publishDiagnostics"] = function(err, result, ctx)
@@ -69,7 +69,7 @@ return {
           on_dir(vim.fs.root(bufnr, "gqlgen.yml"))
         end,
         workspace_required = true,
-        -- the gqlgen.yml lists the schema files the same way a GraphQL config does
+        -- the code generator's config lists the schema files the same way a GraphQL config does
         settings = { ["graphql-config"] = { load = { rootDir = ".", filepath = "gqlgen.yml" } } },
       })
 
@@ -84,8 +84,8 @@ return {
       vim.api.nvim_create_autocmd("LspAttach", {
         callback = function(ev)
           local tb = require("telescope.builtin")
-          local map = function(lhs, rhs, desc)
-            vim.keymap.set("n", lhs, rhs, { buffer = ev.buf, desc = desc })
+          local map = function(lhs, rhs, desc, mode)
+            vim.keymap.set(mode or "n", lhs, rhs, { buffer = ev.buf, desc = desc })
           end
           map("gd", tb.lsp_definitions, "Definition")
           map("gD", vim.lsp.buf.declaration, "Declaration")
@@ -94,7 +94,7 @@ return {
           map("grt", tb.lsp_type_definitions, "Type definition")
           map("gO", tb.lsp_document_symbols, "Document symbols")
           map("gW", tb.lsp_dynamic_workspace_symbols, "Workspace symbols")
-          map("<leader>ca", vim.lsp.buf.code_action, "Code actions")
+          map("<leader>ca", vim.lsp.buf.code_action, "Code actions", { "n", "x" })
           map("<leader>cr", vim.lsp.buf.rename, "Rename")
           map("<leader>cR", "<cmd>lsp restart<cr>", "Restart language servers")
           map("<leader>th", function()

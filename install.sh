@@ -12,6 +12,10 @@ fi
 
 mkdir -p "$(dirname "$dst")"
 if [ -e "$dst" ] || [ -L "$dst" ]; then
+    if [ -e "$dst.bak" ] || [ -L "$dst.bak" ]; then
+        echo "error: $dst.bak already exists; move it away first" >&2
+        exit 1
+    fi
     mv "$dst" "$dst.bak"
     echo "backup: $dst.bak"
 fi

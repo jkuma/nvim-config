@@ -1,8 +1,14 @@
 local function tig_show_line(bufnr, lnum)
   local file = vim.api.nvim_buf_get_name(bufnr)
+  local dir = vim.fs.dirname(file)
+  -- the buffer as it would be saved, line endings included, so that unchanged lines match the commit
+  local bo = vim.bo[bufnr]
+  local eol = bo.fileformat == "dos" and "\r\n" or "\n"
+  local contents = table.concat(vim.api.nvim_buf_get_lines(bufnr, 0, -1, false), eol)
+    .. ((bo.eol or bo.fixeol) and eol or "")
   local out = vim.fn.systemlist(
-    { "git", "-C", vim.fs.dirname(file), "blame", "--porcelain", "-L", lnum .. "," .. lnum, "--contents", "-", "--", file },
-    vim.api.nvim_buf_get_lines(bufnr, 0, -1, false)
+    { "git", "-C", dir, "blame", "--porcelain", "-L", lnum .. "," .. lnum, "--contents", "-", "--", file },
+    contents
   )
   local sha = vim.v.shell_error == 0 and out[1] and out[1]:match("^%x+")
   if not sha or sha:match("^0+$") then
@@ -20,6 +26,7 @@ local function tig_show_line(bufnr, lnum)
   })
   vim.fn.jobstart({ "tig", "show", sha }, {
     term = true,
+    cwd = dir,
     on_exit = function()
       vim.schedule(function() pcall(vim.api.nvim_win_close, win, true) end)
     end,

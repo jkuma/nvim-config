@@ -11,7 +11,7 @@ map("n", "<S-h>", "<cmd>bprevious<CR>", { desc = "Previous buffer" })
 map("n", "<S-l>", "<cmd>bnext<CR>", { desc = "Next buffer" })
 
 map("n", "<leader>w", "<cmd>write<CR>", { desc = "Save" })
--- in a diff opened by a tool, the window of the tool's side (git index version...), not the file's
+-- in a diff opened by a tool, the window of the tool's side (an earlier version...), not the file's
 local function diff_tool_window()
   return vim.wo.diff and vim.iter(vim.api.nvim_tabpage_list_wins(0)):find(function(win)
     return vim.wo[win].diff and vim.bo[vim.api.nvim_win_get_buf(win)].buftype ~= ""
@@ -46,17 +46,28 @@ local function search_selection()
     pattern = "^" .. pattern .. "\\m$"
   end
   vim.fn.setreg("/", pattern)
+  vim.cmd("normal! \27")
+end
+
+-- the new text is taken as is, line breaks included
+local function replace_selection(text)
+  local view = vim.fn.winsaveview()
+  vim.g.replacement = text
+  vim.cmd([[%s//\=g:replacement/ge]])
+  vim.g.replacement = nil
+  vim.fn.winrestview(view)
 end
 
 map("x", "<leader>r", function()
   search_selection()
-  vim.api.nvim_feedkeys(vim.keycode("<Esc>:%s///g<Left><Left>"), "n", false)
+  vim.ui.input({ prompt = "Replace with: " }, function(text)
+    if text then
+      replace_selection((text:gsub("\r", "\n")))
+    end
+  end)
 end, { desc = "Replace selection in file" })
 
 map("x", "<leader>R", function()
   search_selection()
-  vim.cmd("normal! \27")
-  local view = vim.fn.winsaveview()
-  vim.cmd([[%s//\=join(getreg('0', 1, 1), "\n")/ge]])
-  vim.fn.winrestview(view)
+  replace_selection(table.concat(vim.fn.getreg("0", 1, 1), "\n"))
 end, { desc = "Replace selection in file with last yank" })

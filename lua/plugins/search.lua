@@ -34,7 +34,7 @@ local function live_grep(mode, text, dir)
           picker.cache_picker.disabled = true
         end
         require("telescope.actions").close(prompt_bufnr)
-        live_grep(mode % #case_modes + 1, line, dir)
+        vim.schedule(function() live_grep(mode % #case_modes + 1, line, dir) end)
       end, { desc = "Cycle case sensitivity" })
       return true
     end,
@@ -53,10 +53,17 @@ local function file_lines(file)
 end
 
 local function save_modified_files()
+  local unsaved = {}
   for _, buf in ipairs(vim.api.nvim_list_bufs()) do
     if vim.bo[buf].modified and vim.bo[buf].buftype == "" and vim.api.nvim_buf_get_name(buf) ~= "" then
-      vim.api.nvim_buf_call(buf, function() vim.cmd("silent update") end)
+      -- a read-only buffer would ask whether to write it anyway
+      if vim.bo[buf].readonly or not pcall(vim.api.nvim_buf_call, buf, function() vim.cmd("silent update") end) then
+        table.insert(unsaved, vim.fn.fnamemodify(vim.api.nvim_buf_get_name(buf), ":."))
+      end
     end
+  end
+  if #unsaved > 0 then
+    vim.notify("Could not be saved, searched as on disk: " .. table.concat(unsaved, ", "), vim.log.levels.WARN)
   end
 end
 
@@ -166,7 +173,7 @@ local function replace_step(search, dir)
         end, { desc = "Replace all" })
         map({ "i", "n" }, "<S-Tab>", function()
           actions.close(prompt_bufnr)
-          search_step(search, dir)
+          vim.schedule(function() search_step(search, dir) end)
         end, { desc = "Back to search" })
         return true
       end,
@@ -186,7 +193,7 @@ search_step = function(text, dir)
         local search = require("telescope.actions.state").get_current_line()
         require("telescope.actions").close(prompt_bufnr)
         if search ~= "" then
-          replace_step(search, dir)
+          vim.schedule(function() replace_step(search, dir) end)
         end
       end, { desc = "Replace" })
       return true

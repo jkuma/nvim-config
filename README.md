@@ -16,7 +16,7 @@ The first launch installs the plugins, language servers, formatters and Treesitt
 
 ## Requirements
 
-- Neovim ≥ 0.12, git, curl, unzip, make and a C compiler
+- Neovim ≥ 0.13, git, curl, unzip, make and a C compiler
 - [tree-sitter CLI](https://github.com/tree-sitter/tree-sitter) to build parsers
 - [ripgrep](https://github.com/BurntSushi/ripgrep) and [fd](https://github.com/sharkdp/fd) for search
 - [tig](https://jonas.github.io/tig/) to open commits
@@ -66,7 +66,7 @@ Searches open in a large popup with the code preview on top and the results and 
 
 ### Moving around
 
-Open files are shown as tabs at the top: `Shift-h` / `Shift-l` go to the previous / next one, `Space q` closes the current one and keeps the window layout (it asks first when the file has unsaved changes).
+Open files are shown as tabs at the top: `Shift-h` / `Shift-l` go to the previous / next one, `Space q` closes the current one and keeps the window layout (it asks first when the file has unsaved changes). A file changed on disk reloads by itself; when it has unsaved changes, they are kept and a warning says so (`:e!` loads the file from disk).
 
 `]d` / `[d` next / previous diagnostic, `]h` / `[h` hunk, `]q` / `[q` quickfix item. `jk` leaves Insert mode.
 
@@ -85,7 +85,7 @@ Open files are shown as tabs at the top: `Shift-h` / `Shift-l` go to the previou
 | `Ctrl-s` (in grep) | Cycle case: smart / sensitive / ignore |
 | `Ctrl-s` (in `grr` / `gri` / `gW`) | Hide or show test files and mocks; they are shown when the list opens |
 | `Ctrl-↑` / `Ctrl-↓` (in a search) | Previous / next query, kept across sessions |
-| `Space r` (in Visual mode) | Replace the selection everywhere in the file (whole lines only with `V`): type the new text, or `Ctrl-R 0` to paste the last yank with its line breaks, then `Enter` |
+| `Space r` (in Visual mode) | Replace the selection everywhere in the file (whole lines only with `V`): type the new text, taken as is, or `Ctrl-R 0` to paste the last yank with its line breaks, then `Enter` |
 | `Space R` (in Visual mode) | Same, with the last yank as the new text |
 | `Space f r` | Replace across the project: type the exact text to find (case sensitive), `Tab`, then the new text; each match shows its old and new line in the preview. `Enter` replaces the selected match and moves to the next, `Ctrl-a` replaces all, `Shift-Tab` goes back to the search. Files are saved (unsaved ones first) and `u` undoes in each file. From a Visual selection it searches the selection; from the file tree, only the folder under the cursor |
 | `Space p` / `Space P` | Pick a copied or deleted block from the history, its content previewed on top, and paste it after / before the cursor |
@@ -135,9 +135,9 @@ In a file with conflict markers, each side of a conflict is coloured and labelle
 
 | Binding | Action |
 |---|---|
-| `Space m m` | On a conflicted file, a three-way view in a new tab: your version on the left, the file to resolve in the middle, the incoming version on the right; `q` closes it, so does `Space m m` again. Elsewhere (file explorer, another file), the list of conflicted files with their number of conflicts and a preview of the first one; `Enter` opens its three-way view. A file that only one side has (deleted or added on one side) opens in the view too, the side without it left empty; the title of each side tells whether its key (`Space m o` / `Space m t`) keeps or deletes the file, and the choice is staged. The title of each side shows the last commit that changed the file there, the title of the middle the conflict under the cursor (`conflict 2/5`). Once a file has no conflict left, closing its view saves it, marks it as resolved (`git add`) and brings the list back on the remaining files |
+| `Space m m` | On a conflicted file, a three-way view in a new tab: your version on the left, the file to resolve in the middle, the incoming version on the right; `q` closes it, so does `Space m m` again. Elsewhere (file explorer, another file), the list of conflicted files with their number of conflicts and a preview of the first one; `Enter` opens its three-way view. A file that only one side has (deleted or added on one side) opens in the view too, the side without it left empty; the title of each side tells whether its key (`Space m o` / `Space m t`) keeps or deletes the file, and the choice is staged. The title of each side shows the last commit that changed the file there, the title of the middle the conflict under the cursor (`conflict 2/5`). Once a file has no conflict left, closing its view saves it, marks it as resolved (`git add`) and brings the list back on the remaining files; a `=======` or `|||||||` line left in it asks first |
 | `Space m o` / `m t` / `m b` / `m n` | Keep your side / the incoming side / both / none for the conflict under the cursor (from any pane of the three-way view). On a file only one side has, `m o` / `m t` keeps it or deletes it like that side, stages the choice and goes on to the remaining conflicted files |
-| `Space m O` / `m T` | Take your whole file / the incoming whole file, as that side has it: the changes of the other side are left out, even those merged without conflict (like `git checkout --ours` / `--theirs`) |
+| `Space m O` / `m T` | Take your whole file / the incoming whole file, as that side has it: the changes of the other side are left out, even those merged without conflict (like `git checkout --ours` / `--theirs`). A file that cannot be merged line by line (binary file, link, merging turned off) is listed as `pick a side`: these keys copy that side as is, stage it and go on to the remaining conflicted files. A submodule in conflict is only listed, to resolve with git |
 | `Space m j` / `m k` | Next / previous conflict |
 | `Space m a` | With mergiraf installed and no conflict of the file resolved yet, first merge the whole file along the syntax of its language (imports, fields, functions...); its result is kept only when every conflict is resolved, and is worth comparing with both sides before staging. Otherwise, resolve what can be resolved in the file's conflicts: identical sides, a side left unchanged, changes on different lines; where only some lines clash, the other changes are applied and the conflict shrinks to those lines. A summary tells how many conflicts were resolved and reduced |
 

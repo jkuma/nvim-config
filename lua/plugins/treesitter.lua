@@ -15,7 +15,11 @@ return {
 
     vim.api.nvim_create_autocmd("FileType", {
       callback = function(ev)
-        if pcall(vim.treesitter.start, ev.buf) then
+        if not pcall(vim.treesitter.start, ev.buf) then
+          return
+        end
+        -- without indent rules for the language, the built-in indent is kept
+        if vim.treesitter.query.get(vim.treesitter.language.get_lang(ev.match) or ev.match, "indents") then
           vim.bo[ev.buf].indentexpr = "v:lua.require'nvim-treesitter'.indentexpr()"
         end
       end,

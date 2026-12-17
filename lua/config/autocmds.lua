@@ -5,18 +5,21 @@ vim.api.nvim_create_autocmd("FileType", {
 })
 
 vim.api.nvim_create_autocmd("TextYankPost", {
-  callback = function()
-    vim.hl.on_yank()
-  end,
+  callback = function() vim.hl.hl_op() end,
 })
 
--- files changed on disk show up without leaving Neovim; checked only when idle in Normal mode, not while recording a macro
-vim.uv.new_timer():start(1000, 1000, vim.schedule_wrap(function()
-  local mode = vim.api.nvim_get_mode()
-  if mode.mode == "n" and not mode.blocking and vim.fn.reg_recording() == "" and vim.fn.getcmdwintype() == "" then
-    vim.cmd.checktime()
-  end
-end))
+-- a file changed on disk while its buffer has unsaved changes keeps them: a question here would take the next key
+-- typed as its answer
+vim.api.nvim_create_autocmd("FileChangedShell", {
+  callback = function(ev)
+    local name = vim.fn.fnamemodify(ev.file, ":.")
+    if vim.v.fcs_reason == "conflict" then
+      vim.notify(name .. " changed on disk: your unsaved changes are kept, :e! loads the file", vim.log.levels.WARN)
+    elseif vim.v.fcs_reason == "deleted" then
+      vim.notify(name .. " was deleted on disk", vim.log.levels.WARN)
+    end
+  end,
+})
 
 local search_keys = { n = true, N = true, ["*"] = true, ["#"] = true, ["/"] = true, ["?"] = true }
 

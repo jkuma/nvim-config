@@ -93,21 +93,13 @@ local function view_of(win)
   end
 end
 
-local function title(text)
-  return " " .. text:gsub("%%", "%%%%")
-end
-
 local function named(side, label)
   return label ~= "" and side .. " · " .. label or side
 end
 
--- cut on the right to the window's width
+-- cut on the right when the pane is too narrow
 local function set_title(win, caption)
-  local width = vim.api.nvim_win_get_width(win) - 2
-  if vim.fn.strdisplaywidth(caption) > width then
-    caption = vim.fn.strcharpart(caption, 0, width - 1) .. "…"
-  end
-  local bar = title(caption)
+  local bar = " " .. caption:gsub("%%", "%%%%") .. "%<"
   if vim.wo[win].winbar ~= bar then
     vim.wo[win].winbar = bar
   end
@@ -119,20 +111,7 @@ local function center_title(view)
   local index = vim.iter(blocks):enumerate():find(function(_, b) return b.start <= row and row <= b.finish end)
   local count = index and ("conflict %d/%d"):format(index, #blocks) or ("%d conflicts"):format(#blocks)
   local name = vim.fs.basename(vim.api.nvim_buf_get_name(view.buf))
-  set_title(view.wins[2], ("Result · %s · %s"):format(name, view.one_sided or count))
-end
-
--- every title of a merge view, cut to the width of its pane
-local function fit_titles(view)
-  for i, win in ipairs(view.wins) do
-    if vim.api.nvim_win_is_valid(win) then
-      if i == 2 then
-        center_title(view)
-      else
-        set_title(win, view.titles[i])
-      end
-    end
-  end
+  set_title(view.wins[2], ("Result · %s · %s"):format(name, view.status or count))
 end
 
 local function refresh(buf)
@@ -244,17 +223,38 @@ local function git(dir, args, separator)
   return result.code, lines
 end
 
--- the versions of a conflicted file: [1] common ancestor (none when both sides added the file), [2] ours, [3] theirs
+-- the versions of a conflicted file: [1] common ancestor (none when both sides added the file), [2] ours, [3] theirs;
+-- then the file mode of a side
 local function stages(file)
+  local shas, mode = {}, nil
+  if file == "" then
+    return shas
+  end
   local code, lines = git(vim.fs.dirname(file), { "ls-files", "-u", "--", vim.fs.basename(file) })
-  local shas = {}
   for _, line in ipairs(code == 0 and lines or {}) do
-    local sha, stage = line:match("^%d+ (%x+) (%d)\t")
+    local file_mode, sha, stage = line:match("^(%d+) (%x+) (%d)\t")
     if sha then
       shas[tonumber(stage)] = sha
+      mode = file_mode
     end
   end
-  return shas
+  return shas, mode
+end
+
+-- a conflict left without markers (binary file, link, or merging turned off): a side is taken whole
+local function unmergeable(file, shas, mode)
+  if mode == "120000" then
+    return true
+  end
+  local dir = vim.fs.dirname(file)
+  local _, attr = git(dir, { "check-attr", "merge", "--", vim.fs.basename(file) })
+  if attr[1] and (attr[1]:match(": unset$") or attr[1]:match(": binary$")) then
+    return true
+  end
+  return vim.iter({ shas[2], shas[3] }):any(function(sha)
+    local blob = vim.system({ "git", "-C", dir, "cat-file", "blob", sha }):wait().stdout or ""
+    return blob:sub(1, 8000):find("\0", 1, true) ~= nil
+  end)
 end
 
 -- the conflicts again, with their common ancestor and the lines since the previous one
@@ -408,6 +408,15 @@ local function syntax_merge(file, shas)
   return merged
 end
 
+-- whether the lines differ only inside the blocks
+local function only_in(blocks, old, new)
+  return vim.iter(vim.text.diff(text(old), text(new), { result_type = "indices" })):all(function(h)
+    -- an insertion goes between lines h[1] and h[1] + 1
+    local last = h[2] == 0 and h[1] + 1 or h[1] + h[2] - 1
+    return vim.iter(blocks):any(function(b) return b.start < h[1] and last <= b.finish + 1 end)
+  end)
+end
+
 local function auto_merge()
   local buf, win = target()
   local blocks = parse(lines_of(buf))
@@ -438,9 +447,10 @@ local function auto_merge()
       orphans = orphans + 1
     end
   end
-  -- only while every conflict is still in the file, so that no resolution made by hand is lost
+  -- only while every conflict is still in the file and nothing else changes, so that no edit made by hand is lost
   local merged = found > 0 and found == #ancestors and syntax_merge(file, shas)
-  if merged then
+  local elsewhere = merged and not only_in(blocks, lines_of(buf), merged)
+  if merged and not elsewhere then
     local cursor = vim.api.nvim_win_get_cursor(win)
     vim.api.nvim_buf_set_lines(buf, 0, -1, false, merged)
     pcall(vim.api.nvim_win_set_cursor, win, cursor)
@@ -456,7 +466,8 @@ local function auto_merge()
   end
   watch(buf)
   local summary = "%d of %d conflicts resolved, %d reduced; %d left (%d without common version)"
-  vim.notify(summary:format(resolved, #blocks, #edits - resolved, #left, orphans))
+  local skipped = elsewhere and "; mergiraf skipped, it changes other lines too" or ""
+  vim.notify(summary:format(resolved, #blocks, #edits - resolved, #left, orphans) .. skipped)
 end
 
 -- how a conflicted file came to exist on one side only, if it does
@@ -469,14 +480,18 @@ local function one_sided(shas)
   return "deleted " .. (shas[2] and "in theirs" or shas[3] and "in ours" or "on both sides")
 end
 
--- the files still conflicted for git, with their conflicts (unsaved changes included)
+local pick_side = "pick a side: Space m O / m T"
+-- taking a side of a submodule would not change its checkout
+local submodule = "submodule: resolve it with git"
+
+-- the files still unmerged, with their conflicts (unsaved changes included)
 local function conflicted_files()
   local root = vim.fs.root(0, ".git") or vim.fn.getcwd()
   local _, entries = git(root, { "ls-files", "-u", "-z" }, "\0")
   local files = {}
   -- one entry per version, the versions of a file in a row
   for _, entry in ipairs(entries) do
-    local sha, stage, path = entry:match("^%d+ (%x+) (%d)\t(.+)$")
+    local mode, sha, stage, path = entry:match("^(%d+) (%x+) (%d)\t(.+)$")
     if not (files[1] and files[#files].path == path) then
       local file = vim.fs.joinpath(root, path)
       local buf = vim.fn.bufnr(file)
@@ -486,6 +501,13 @@ local function conflicted_files()
       table.insert(files, { path = path, file = file, shas = {}, count = #blocks, lnum = lnum })
     end
     files[#files].shas[tonumber(stage)] = sha
+    files[#files].mode = mode
+  end
+  for _, f in ipairs(files) do
+    f.status = one_sided(f.shas)
+      or f.mode == "160000" and submodule
+      or f.count == 0 and unmergeable(f.file, f.shas, f.mode) and pick_side
+      or nil
   end
   return files
 end
@@ -518,21 +540,31 @@ local function stage_resolved(buf)
   if not vim.api.nvim_buf_is_loaded(buf) then
     return false
   end
-  local file = vim.api.nvim_buf_get_name(buf)
-  local marked = vim.iter(lines_of(buf)):any(function(line)
-    local char = marker(line)
-    return char == "<" or char == ">"
-  end)
-  if not marked then
-    vim.api.nvim_buf_call(buf, function() vim.cmd("silent! update") end)
+  local name = vim.fs.basename(vim.api.nvim_buf_get_name(buf))
+  local markers = {}
+  for _, line in ipairs(lines_of(buf)) do
+    markers[marker(line) or ""] = true
   end
-  if marked or vim.bo[buf].modified then
-    local reason = marked and "conflict markers are left in it" or "it could not be saved"
-    vim.notify(("%s is not staged: %s"):format(vim.fs.basename(file), reason))
+  local function refuse(reason)
+    vim.notify(("%s is not staged: %s"):format(name, reason))
     return false
   end
-  git(vim.fs.dirname(file), { "add", "--", vim.fs.basename(file) })
-  return true
+  if markers["<"] or markers[">"] then
+    return refuse("conflict markers are left in it")
+  end
+  -- such a line can also be the file's own text, a heading underline for example
+  if markers["="] or markers["|"] then
+    local question = ("%s still has a ======= or ||||||| line: stage it anyway?"):format(name)
+    if vim.fn.confirm(question, "&Yes\n&No", 2) ~= 1 then
+      return false
+    end
+  end
+  vim.api.nvim_buf_call(buf, function() vim.cmd("silent! update") end)
+  if vim.bo[buf].modified then
+    return refuse("it could not be saved")
+  end
+  local code = git(vim.fs.dirname(vim.api.nvim_buf_get_name(buf)), { "add", "--", name })
+  return code == 0 or refuse("it could not be added to the index")
 end
 
 -- carry on: once a file has no conflict left, closing its view lists the remaining ones
@@ -544,16 +576,17 @@ local function close_view(view, carry_on)
   if not vim.api.nvim_tabpage_is_valid(view.tab) then
     return
   end
+  local loaded = vim.api.nvim_buf_is_loaded(view.buf)
   -- the file stays open once the merge tab is gone
   if #vim.api.nvim_list_tabpages() == 1 then
-    vim.cmd("tab sbuffer " .. view.buf .. " | diffoff | setlocal winbar= winhighlight=")
+    vim.cmd(loaded and "tab sbuffer " .. view.buf .. " | diffoff | setlocal winbar= winhighlight=" or "tabnew")
   end
   local current = vim.api.nvim_get_current_tabpage() == view.tab
   vim.cmd.tabclose(vim.api.nvim_tabpage_get_number(view.tab))
   if current and vim.api.nvim_tabpage_is_valid(view.origin) then
     vim.api.nvim_set_current_tabpage(view.origin)
   end
-  if carry_on and not view.one_sided and #parse(lines_of(view.buf)) == 0 and stage_resolved(view.buf) then
+  if carry_on and loaded and not view.status and #parse(lines_of(view.buf)) == 0 and stage_resolved(view.buf) then
     next_file()
   end
 end
@@ -575,15 +608,16 @@ local function open_view(buf)
   end
   buf = buf or vim.api.nvim_get_current_buf()
   local file = vim.api.nvim_buf_get_name(buf)
-  local shas = file ~= "" and stages(file) or {}
+  local shas, mode = stages(file)
   if not next(shas) then
     return pick_file()
   end
-  local status = one_sided(shas)
+  local sided = one_sided(shas)
   local origin = vim.api.nvim_get_current_tabpage()
   vim.cmd("tab sbuffer " .. buf)
   local center = vim.api.nvim_get_current_win()
   local blocks = parse(lines_of(buf))
+  local status = sided or #blocks == 0 and unmergeable(file, shas, mode) and pick_side or nil
   local first = blocks[1] or { ours_label = "", theirs_label = "" }
   local function pane(stage, name, label, split_side, key, refs)
     local side = vim.api.nvim_create_buf(false, true)
@@ -595,7 +629,7 @@ local function open_view(buf)
     local win = vim.api.nvim_open_win(side, false, { split = split_side, win = center })
     local parts = { named(name, shas[stage] and label or shas[1] and "deleted" or "absent") }
     -- a file only one side has is kept or deleted as a whole
-    if status then
+    if sided then
       table.insert(parts, ("Space m %s %s the file"):format(key, shas[stage] and "keeps" or "deletes"))
     end
     local commit = last_commit(file, refs)
@@ -614,10 +648,11 @@ local function open_view(buf)
   -- the sides show the changes, the file in the middle shows the conflict colours
   vim.wo[center].winhighlight = center_hl
   local tab = vim.api.nvim_get_current_tabpage()
-  views[tab] = { tab = tab, origin = origin, buf = buf, wins = { ours, center, theirs }, one_sided = status }
-  views[tab].titles = { ours_title, nil, theirs_title }
-  fit_titles(views[tab])
-  if not status then
+  views[tab] = { tab = tab, origin = origin, buf = buf, wins = { ours, center, theirs }, status = status }
+  set_title(ours, ours_title)
+  set_title(theirs, theirs_title)
+  center_title(views[tab])
+  if not sided then
     watch(buf)
   end
   if blocks[1] then
@@ -638,7 +673,10 @@ local function keep_file(which)
     close_view(view)
   end
   if not shas[which == "ours" and 2 or 3] then
-    git(vim.fs.dirname(file), { "rm", "--quiet", "--", vim.fs.basename(file) })
+    if git(vim.fs.dirname(file), { "rm", "--quiet", "--", vim.fs.basename(file) }) ~= 0 then
+      vim.notify(vim.fs.basename(file) .. " could not be deleted")
+      return true
+    end
     require("mini.bufremove").wipeout(buf, true)
   elseif not stage_resolved(buf) then
     return true
@@ -654,9 +692,25 @@ local function take_file(which)
   end
   local buf, win = target()
   local file = vim.api.nvim_buf_get_name(buf)
-  local sha = (file ~= "" and stages(file) or {})[which == "ours" and 2 or 3]
+  local shas, mode = stages(file)
+  local sha = shas[which == "ours" and 2 or 3]
   if not sha then
     return vim.notify("Not a conflicted file")
+  end
+  -- copied as is and staged: there is nothing to edit
+  if #parse(lines_of(buf)) == 0 and unmergeable(file, shas, mode) then
+    local view = view_of(vim.api.nvim_get_current_win())
+    if view then
+      close_view(view)
+    end
+    if git(vim.fs.dirname(file), { "checkout", "--" .. which, "--", vim.fs.basename(file) }) ~= 0 then
+      return vim.notify(vim.fs.basename(file) .. " could not be restored from " .. which)
+    end
+    vim.api.nvim_buf_call(buf, function() vim.cmd("edit!") end)
+    if stage_resolved(buf) then
+      next_file()
+    end
+    return
   end
   local cursor = vim.api.nvim_win_get_cursor(win)
   vim.api.nvim_buf_set_lines(buf, 0, -1, false, select(2, git(vim.fs.dirname(file), { "cat-file", "blob", sha })))
@@ -677,7 +731,7 @@ pick_file = function(files)
       finder = require("telescope.finders").new_table({
         results = files,
         entry_maker = function(f)
-          local status = one_sided(f.shas) or f.count > 0 and ("%d conflicts"):format(f.count) or "resolved, to stage"
+          local status = f.status or f.count > 0 and ("%d conflicts"):format(f.count) or "resolved, to stage"
           return { value = f, ordinal = f.path, display = f.path .. "  " .. status, filename = f.file, lnum = f.lnum }
         end,
       }),
@@ -687,7 +741,9 @@ pick_file = function(files)
         actions.select_default:replace(function()
           local entry = state.get_selected_entry()
           actions.close(prompt_bufnr)
-          if entry then
+          if entry and entry.value.mode == "160000" then
+            vim.notify(entry.value.path .. ": " .. submodule)
+          elseif entry then
             local buf = vim.fn.bufadd(entry.filename)
             vim.bo[buf].buflisted = true
             open_view(buf)
@@ -728,16 +784,8 @@ return {
       group = group,
       callback = function()
         local view = view_of(vim.api.nvim_get_current_win())
-        if view and vim.api.nvim_win_is_valid(view.wins[2]) then
+        if view and vim.api.nvim_win_is_valid(view.wins[2]) and vim.api.nvim_buf_is_valid(view.buf) then
           center_title(view)
-        end
-      end,
-    })
-    vim.api.nvim_create_autocmd("WinResized", {
-      group = group,
-      callback = function()
-        for _, view in pairs(views) do
-          fit_titles(view)
         end
       end,
     })
@@ -748,8 +796,9 @@ return {
         local win = vim.api.nvim_get_current_win()
         local view = view_of(win)
         if view and ev.buf ~= view.buf and not vim.b[ev.buf].merge_pane then
-          local cursor = vim.api.nvim_win_get_cursor(win)
           vim.schedule(function()
+            -- read once the jump that opened the buffer has placed the cursor
+            local cursor = vim.api.nvim_win_is_valid(win) and vim.api.nvim_win_get_cursor(win) or { 1, 0 }
             close_view(view)
             show(ev.buf)
             pcall(vim.api.nvim_win_set_cursor, 0, cursor)

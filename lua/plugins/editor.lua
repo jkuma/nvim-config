@@ -11,7 +11,7 @@ local function paste_from_register(put)
   end
   local state, actions = require("telescope.actions.state"), require("telescope.actions")
   require("telescope.pickers")
-    .new({}, {
+    .new({ cache_picker = false }, {
       prompt_title = "Paste",
       finder = require("telescope.finders").new_table({
         results = names,
@@ -29,13 +29,17 @@ local function paste_from_register(put)
         end,
       }),
       attach_mappings = function(prompt_bufnr)
-        actions.select_default:replace(function()
-          local entry = state.get_selected_entry()
-          actions.close(prompt_bufnr)
-          if entry then
-            vim.cmd('normal! "' .. entry.value .. put)
-          end
-        end)
+        -- a register is not a file: every way of opening the selection pastes it
+        for _, select in ipairs({ "select_default", "select_horizontal", "select_vertical", "select_tab" }) do
+          actions[select]:replace(function()
+            local entry = state.get_selected_entry()
+            actions.close(prompt_bufnr)
+            -- once the prompt has left Insert mode, which moves the cursor
+            if entry then
+              vim.schedule(function() vim.cmd('normal! "' .. entry.value .. put) end)
+            end
+          end)
+        end
         return true
       end,
     })
@@ -47,7 +51,8 @@ local parsed = {}
 
 local function is_function(node)
   local type = node:type()
-  return (type:find("function") or type:find("method") or type == "func_literal") and not type:find("call")
+  return (type:find("function") or type:find("method") or type == "func_literal")
+    and not (type:find("call") or type:find("index"))
 end
 
 -- the line of the function or method around a line of a file, read from disk
@@ -106,42 +111,33 @@ local function with_context(previewer)
   return previewer
 end
 
--- Test files and test doubles, by naming convention
+-- Test files and test doubles, by naming convention; folders count below the working directory
 local test_files = {
   "_test%.go$",
-  "_mock%.go$",
+  "_mocks?%.go$",
   "%.test%.[cm]?[jt]sx?$",
   "%.spec%.[cm]?[jt]sx?$",
   "_spec%.lua$",
   "/__tests__/",
+  "/__mocks__/",
   "/tests?/",
   "/e2e/",
   "/mocks/",
 }
 local tests_hidden = " · test files hidden"
 
-local function toggle_tests(picker_name)
-  return function(prompt_bufnr, map)
-    map({ "i", "n" }, "<C-s>", function()
-      local state = require("telescope.actions.state")
-      local picker = state.get_current_picker(prompt_bufnr)
-      local title, hidden = picker.prompt_title:gsub(vim.pesc(tests_hidden), "")
-      local line = state.get_current_line()
-      -- the replaced search stays out of the previous-searches list
-      if type(picker.cache_picker) == "table" then
-        picker.cache_picker.disabled = true
-      end
-      require("telescope.actions").close(prompt_bufnr)
-      require("telescope.builtin")[picker_name]({
-        default_text = line,
-        prompt_title = hidden == 0 and title .. tests_hidden or title,
-        file_ignore_patterns = hidden == 0 and test_files or nil,
-        jump_type = "never",
-      })
-    end, { desc = "Show or hide test files" })
-    return true
-  end
+local function toggle_tests(prompt_bufnr)
+  local picker = require("telescope.actions.state").get_current_picker(prompt_bufnr)
+  local hide = picker.file_ignore_patterns == nil
+  local root = "^" .. vim.pesc(vim.fn.getcwd()) .. ".*"
+  picker.file_ignore_patterns = hide
+      and vim.tbl_map(function(p) return p:sub(1, 1) == "/" and root .. p or p end, test_files)
+    or nil
+  picker.prompt_title = picker.prompt_title:gsub(vim.pesc(tests_hidden) .. "$", "") .. (hide and tests_hidden or "")
+  picker.layout.prompt.border:change_title(picker.prompt_title)
+  picker:refresh()
 end
+local tests_toggle = { mappings = { i = { ["<C-s>"] = toggle_tests }, n = { ["<C-s>"] = toggle_tests } } }
 
 return {
   {
@@ -150,7 +146,8 @@ return {
     opts = {
       watch_for_changes = true,
       view_options = { show_hidden = true },
-      keymaps = { q = { "actions.close", mode = "n" } },
+      -- Ctrl-h and Ctrl-l move between windows here too
+      keymaps = { q = { "actions.close", mode = "n" }, ["<C-h>"] = false, ["<C-l>"] = false },
     },
     keys = { { "-", "<cmd>Oil<CR>", desc = "Parent directory" } },
   },
@@ -213,9 +210,9 @@ return {
           },
         },
         pickers = {
-          lsp_references = { attach_mappings = toggle_tests("lsp_references") },
-          lsp_implementations = { attach_mappings = toggle_tests("lsp_implementations") },
-          lsp_dynamic_workspace_symbols = { attach_mappings = toggle_tests("lsp_dynamic_workspace_symbols") },
+          lsp_references = tests_toggle,
+          lsp_implementations = tests_toggle,
+          lsp_dynamic_workspace_symbols = tests_toggle,
         },
       })
       require("telescope").load_extension("fzf")
