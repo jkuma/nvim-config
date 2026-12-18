@@ -70,6 +70,8 @@ Open files are shown as tabs at the top: `Shift-h` / `Shift-l` go to the previou
 
 `]d` / `[d` next / previous diagnostic, `]h` / `[h` hunk, `]q` / `[q` quickfix item. `jk` leaves Insert mode.
 
+Multiple cursors are built in: `Q` adds or removes a cursor, `zq*` puts one on every match of the word under the cursor, `Q` on a Visual selection one on each line. Every edit then happens at each cursor, and `u` undoes them all at once. `Esc` clears the cursors, `gQ` brings them back.
+
 ### Search
 
 | Binding | Action |

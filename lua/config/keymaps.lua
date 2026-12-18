@@ -6,6 +6,9 @@ map("n", "<C-h>", "<C-w>h", { desc = "Left window" })
 map("n", "<C-j>", "<C-w>j", { desc = "Lower window" })
 map("n", "<C-k>", "<C-w>k", { desc = "Upper window" })
 map("n", "<C-l>", "<C-w>l", { desc = "Right window" })
+-- Escape clears multiple cursors, Ctrl-l being taken by the window moves
+local multicursor = vim.api.nvim_create_namespace("nvim.multicursor")
+map("n", "<Esc>", function() vim.api.nvim_buf_clear_namespace(0, multicursor, 0, -1) end, { desc = "Clear cursors" })
 
 map("n", "<S-h>", "<cmd>bprevious<CR>", { desc = "Previous buffer" })
 map("n", "<S-l>", "<cmd>bnext<CR>", { desc = "Next buffer" })
