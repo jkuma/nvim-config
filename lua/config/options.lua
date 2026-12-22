@@ -25,6 +25,11 @@ opt.expandtab = true
 opt.shiftwidth = 2
 opt.tabstop = 2
 opt.breakindent = true
+opt.foldlevelstart = 99
+opt.foldtext = ""
+
+-- above this size (generated files...), the syntax features that cost the most are left out
+vim.g.large_file = 1024 * 1024
 
 opt.updatetime = 250
 opt.timeoutlen = 400

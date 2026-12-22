@@ -60,7 +60,7 @@ local function enclosing_function(file, lnum)
   local stat = vim.uv.fs_stat(file)
   local lang = vim.treesitter.language.get_lang(vim.filetype.match({ filename = file }) or "")
   -- generated files of several megabytes would take a second to parse on each selection
-  if not (stat and stat.size < 1024 * 1024 and lang) then
+  if not (stat and stat.size < vim.g.large_file and lang) then
     return ""
   end
   local version = file .. stat.mtime.sec .. "." .. stat.mtime.nsec
@@ -112,8 +112,8 @@ local function with_context(previewer)
 end
 
 local filters = require("config.filters")
-local toggle_tests = filters.toggle_tests
-local tests_toggle = { mappings = { i = { ["<M-t>"] = toggle_tests }, n = { ["<M-t>"] = toggle_tests } } }
+local toggle = filters.toggle_hidden
+local hide_on_alt_t = { mappings = { i = { ["<M-t>"] = toggle }, n = { ["<M-t>"] = toggle } } }
 
 return {
   {
@@ -189,12 +189,15 @@ return {
           },
         },
         pickers = {
-          find_files = tests_toggle,
-          live_grep = tests_toggle,
-          grep_string = tests_toggle,
-          lsp_references = tests_toggle,
-          lsp_implementations = tests_toggle,
-          lsp_dynamic_workspace_symbols = tests_toggle,
+          find_files = hide_on_alt_t,
+          live_grep = hide_on_alt_t,
+          grep_string = hide_on_alt_t,
+          lsp_references = hide_on_alt_t,
+          lsp_implementations = hide_on_alt_t,
+          lsp_dynamic_workspace_symbols = hide_on_alt_t,
+          -- the previous file comes first
+          buffers = { sort_mru = true, ignore_current_buffer = true },
+          oldfiles = { only_cwd = true },
         },
       })
       require("telescope").load_extension("fzf")

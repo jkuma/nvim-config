@@ -61,15 +61,11 @@ return {
       })
 
       vim.lsp.config("graphql", {
-        -- the server resolves the schema against its working directory
-        cmd = function(dispatchers, config)
-          return vim.lsp.rpc.start({ "graphql-lsp", "server", "-m", "stream" }, dispatchers, { cwd = config.root_dir })
-        end,
         root_dir = function(bufnr, on_dir)
           on_dir(vim.fs.root(bufnr, "gqlgen.yml"))
         end,
         workspace_required = true,
-        -- the code generator's config lists the schema files the same way a GraphQL config does
+        -- the code generator's config lists the schema files, relative to the project root
         settings = { ["graphql-config"] = { load = { rootDir = ".", filepath = "gqlgen.yml" } } },
       })
 
@@ -83,19 +79,19 @@ return {
 
       vim.api.nvim_create_autocmd("LspAttach", {
         callback = function(ev)
-          local tb = require("telescope.builtin")
-          local map = function(lhs, rhs, desc, mode)
-            vim.keymap.set(mode or "n", lhs, rhs, { buffer = ev.buf, desc = desc })
+          local function tb(name)
+            return function() require("telescope.builtin")[name]() end
           end
-          map("gd", tb.lsp_definitions, "Definition")
+          local map = function(lhs, rhs, desc)
+            vim.keymap.set("n", lhs, rhs, { buffer = ev.buf, desc = desc })
+          end
+          map("gd", tb("lsp_definitions"), "Definition")
           map("gD", vim.lsp.buf.declaration, "Declaration")
-          map("grr", tb.lsp_references, "References")
-          map("gri", tb.lsp_implementations, "Implementations")
-          map("grt", tb.lsp_type_definitions, "Type definition")
-          map("gO", tb.lsp_document_symbols, "Document symbols")
-          map("gW", tb.lsp_dynamic_workspace_symbols, "Workspace symbols")
-          map("<leader>ca", vim.lsp.buf.code_action, "Code actions", { "n", "x" })
-          map("<leader>cr", vim.lsp.buf.rename, "Rename")
+          map("grr", tb("lsp_references"), "References")
+          map("gri", tb("lsp_implementations"), "Implementations")
+          map("grt", tb("lsp_type_definitions"), "Type definition")
+          map("gO", tb("lsp_document_symbols"), "Document symbols")
+          map("gW", tb("lsp_dynamic_workspace_symbols"), "Workspace symbols")
           map("<leader>cR", "<cmd>lsp restart<cr>", "Restart language servers")
           map("<leader>th", function()
             local on = vim.lsp.inlay_hint.is_enabled({ bufnr = ev.buf })

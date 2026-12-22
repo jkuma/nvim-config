@@ -38,7 +38,10 @@ map("n", "q", function()
   return ""
 end, { expr = true })
 map("n", "<leader>Q", "<cmd>qall<CR>", { desc = "Quit" })
-map("n", "<leader>cd", vim.diagnostic.open_float, { desc = "Line diagnostic" })
+map("n", "<leader>u", function()
+  vim.cmd.packadd("nvim.undotree")
+  vim.cmd.Undotree()
+end, { desc = "Undo tree" })
 
 local function search_selection()
   local lines = vim.fn.getregion(vim.fn.getpos("v"), vim.fn.getpos("."), { type = vim.fn.mode() })

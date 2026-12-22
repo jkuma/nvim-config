@@ -22,7 +22,7 @@ local function live_grep(case, text, dir, hidden)
     default_text = text,
     search_dirs = dir and { dir },
     additional_args = { case_flags[case] },
-    file_ignore_patterns = hidden and filters.test_patterns() or nil,
+    file_ignore_patterns = hidden and filters.hidden_patterns() or nil,
     attach_mappings = function(_, map)
       -- the case is the search's own here, so the search starts again
       map({ "i", "n" }, "<M-c>", function(prompt_bufnr)
@@ -105,11 +105,11 @@ local function replace_step(search, dir, hidden)
   end
   -- left out, not just hidden: every listed match gets replaced
   if hidden then
-    local patterns = filters.test_patterns()
-    entries = vim.tbl_filter(function(e) return not filters.is_test(e.filename, patterns) end, entries)
+    local patterns = filters.hidden_patterns()
+    entries = vim.tbl_filter(function(e) return not filters.is_hideable(e.filename, patterns) end, entries)
   end
   if #entries == 0 then
-    return vim.notify('No match for "' .. search .. '"' .. (hidden and " outside test files" or ""))
+    return vim.notify('No match for "' .. search .. '"' .. (hidden and " outside test and generated files" or ""))
   end
 
   local replacement = ""
@@ -200,7 +200,7 @@ search_step = function(text, dir, hidden)
     search_dirs = dir and { dir },
     cache_picker = false,
     additional_args = { "--fixed-strings", "--case-sensitive" },
-    file_ignore_patterns = hidden and filters.test_patterns() or nil,
+    file_ignore_patterns = hidden and filters.hidden_patterns() or nil,
     attach_mappings = function(prompt_bufnr, map)
       map({ "i", "n" }, "<Tab>", function()
         local state = require("telescope.actions.state")
