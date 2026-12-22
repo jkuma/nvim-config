@@ -37,7 +37,7 @@ sudo pacman -S --needed neovim tree-sitter-cli ripgrep fd tig mergiraf npm go ru
 | Path | Content |
 |---|---|
 | `init.lua` | Leader key, loads the modules below |
-| `lua/config/` | Options, key bindings, autocommands, plugin manager bootstrap |
+| `lua/config/` | Options, key bindings, autocommands, plugin manager bootstrap, filters shared by the searches |
 | `lua/plugins/` | One file per area: `ui`, `editor`, `search`, `git`, `merge`, `treesitter`, `lsp`, `completion`, `format` |
 | `after/ftplugin/` | Per-language settings |
 
@@ -83,13 +83,13 @@ Multiple cursors are built in: `Q` adds or removes a cursor, `zq*` puts one on e
 | `Space f b` / `f o` | Open buffers / recent files |
 | `Space f c` | Files changed since the last commit (`~` modified, `+` added, `-` deleted, `?` untracked), their diff in the preview; `Tab` stages or unstages the file |
 | `Space f d` / `f h` / `f k` | Diagnostics / help / key bindings |
-| `Space f p` | Searches of the session, newest first, reopened with their results |
-| `Ctrl-s` (in grep) | Cycle case: smart / sensitive / ignore |
-| `Ctrl-s` (in `grr` / `gri` / `gW`) | Hide or show test files and mocks; they are shown when the list opens |
+| `Space f p` / `Space f l` | Searches of the session, newest first / the last one, reopened with their text and results |
+| `Alt-t` (in files, grep, `Space f w`, `grr`, `gri`, `gW`) | Hide or show test files and mocks; they are shown when the list opens, the results title tells when they are hidden. After `Ctrl-Space` in grep (filter the results), hidden ones cannot come back |
+| `Alt-c` (in a search) | Cycle case: smart / sensitive / ignore, shown in the results title; in grep it runs the search again, with the case in the search title |
 | `Ctrl-↑` / `Ctrl-↓` (in a search) | Previous / next query, kept across sessions |
 | `Space r` (in Visual mode) | Replace the selection everywhere in the file (whole lines only with `V`): type the new text, taken as is, or `Ctrl-R 0` to paste the last yank with its line breaks, then `Enter` |
 | `Space R` (in Visual mode) | Same, with the last yank as the new text |
-| `Space f r` | Replace across the project: type the exact text to find (case sensitive), `Tab`, then the new text; each match shows its old and new line in the preview. `Enter` replaces the selected match and moves to the next, `Ctrl-a` replaces all, `Shift-Tab` goes back to the search. Files are saved (unsaved ones first) and `u` undoes in each file. From a Visual selection it searches the selection; from the file tree, only the folder under the cursor |
+| `Space f r` | Replace across the project: type the exact text to find (case sensitive), `Tab`, then the new text; each match shows its old and new line in the preview. `Enter` replaces the selected match and moves to the next, `Ctrl-a` replaces all, `Shift-Tab` goes back to the search. Test files hidden with `Alt-t` while searching are left out of the replacement. Files are saved (unsaved ones first) and `u` undoes in each file. From a Visual selection it searches the selection; from the file tree, only the folder under the cursor |
 | `Space p` / `Space P` | Pick a copied or deleted block from the history, its content previewed on top, and paste it after / before the cursor |
 
 ### Code

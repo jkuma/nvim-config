@@ -1,3 +1,4 @@
+local filters = require("config.filters")
 local ns = vim.api.nvim_create_namespace("replace_preview")
 
 local function tree_dir()
@@ -12,29 +13,33 @@ local function scope(dir)
   return dir and (" in " .. dir .. "/") or ""
 end
 
-local case_modes = {
-  { flag = "--smart-case", label = "smart case" },
-  { flag = "--case-sensitive", label = "case sensitive" },
-  { flag = "--ignore-case", label = "ignore case" },
-}
+local case_flags = { smart_case = "--smart-case", respect_case = "--case-sensitive", ignore_case = "--ignore-case" }
 
-local function live_grep(mode, text, dir)
+local function live_grep(case, text, dir, hidden)
   require("telescope.builtin").live_grep({
-    prompt_title = "Grep (" .. case_modes[mode].label .. ")" .. scope(dir),
+    prompt_title = "Grep" .. scope(dir) .. filters.case_mark(case),
+    results_title = filters.results_title(nil, hidden),
     default_text = text,
     search_dirs = dir and { dir },
-    additional_args = { case_modes[mode].flag },
+    additional_args = { case_flags[case] },
+    file_ignore_patterns = hidden and filters.test_patterns() or nil,
     attach_mappings = function(_, map)
-      map({ "i", "n" }, "<C-s>", function(prompt_bufnr)
+      -- the case is the search's own here, so the search starts again
+      map({ "i", "n" }, "<M-c>", function(prompt_bufnr)
         local state = require("telescope.actions.state")
         local line = state.get_current_line()
         local picker = state.get_current_picker(prompt_bufnr)
+        -- once the results are filtered (Ctrl-Space), the case is the filter's
+        if filters.is_fuzzy(picker) then
+          return filters.cycle_case(prompt_bufnr)
+        end
         -- the replaced search stays out of the previous-searches list
         if type(picker.cache_picker) == "table" then
           picker.cache_picker.disabled = true
         end
         require("telescope.actions").close(prompt_bufnr)
-        vim.schedule(function() live_grep(mode % #case_modes + 1, line, dir) end)
+        local still_hidden = filters.is_hidden(picker)
+        vim.schedule(function() live_grep(filters.next_case(case), line, dir, still_hidden) end)
       end, { desc = "Cycle case sensitivity" })
       return true
     end,
@@ -88,7 +93,7 @@ end
 
 local search_step
 
-local function replace_step(search, dir)
+local function replace_step(search, dir, hidden)
   save_modified_files()
   local entries, seen = {}, {}
   for _, out in ipairs(vim.fn.systemlist({ "rg", "--vimgrep", "--fixed-strings", "--case-sensitive", "--", search, dir })) do
@@ -98,8 +103,13 @@ local function replace_step(search, dir)
       table.insert(entries, { filename = file, lnum = tonumber(lnum), text = text })
     end
   end
+  -- left out, not just hidden: every listed match gets replaced
+  if hidden then
+    local patterns = filters.test_patterns()
+    entries = vim.tbl_filter(function(e) return not filters.is_test(e.filename, patterns) end, entries)
+  end
   if #entries == 0 then
-    return vim.notify('No match for "' .. search .. '"')
+    return vim.notify('No match for "' .. search .. '"' .. (hidden and " outside test files" or ""))
   end
 
   local replacement = ""
@@ -107,6 +117,7 @@ local function replace_step(search, dir)
   require("telescope.pickers")
     .new({ cache_picker = false }, {
       prompt_title = 'Replace "' .. search .. '"' .. scope(dir) .. " with",
+      results_title = filters.results_title(nil, hidden),
       finder = require("telescope.finders").new_table({
         results = entries,
         entry_maker = function(e)
@@ -173,7 +184,7 @@ local function replace_step(search, dir)
         end, { desc = "Replace all" })
         map({ "i", "n" }, "<S-Tab>", function()
           actions.close(prompt_bufnr)
-          vim.schedule(function() search_step(search, dir) end)
+          vim.schedule(function() search_step(search, dir, hidden) end)
         end, { desc = "Back to search" })
         return true
       end,
@@ -181,19 +192,22 @@ local function replace_step(search, dir)
     :find()
 end
 
-search_step = function(text, dir)
+search_step = function(text, dir, hidden)
   require("telescope.builtin").live_grep({
     prompt_title = "Search" .. scope(dir) .. ", then Tab to replace",
+    results_title = filters.results_title(nil, hidden),
     default_text = text,
     search_dirs = dir and { dir },
     cache_picker = false,
     additional_args = { "--fixed-strings", "--case-sensitive" },
+    file_ignore_patterns = hidden and filters.test_patterns() or nil,
     attach_mappings = function(prompt_bufnr, map)
       map({ "i", "n" }, "<Tab>", function()
-        local search = require("telescope.actions.state").get_current_line()
+        local state = require("telescope.actions.state")
+        local search, still_hidden = state.get_current_line(), filters.is_hidden(state.get_current_picker(prompt_bufnr))
         require("telescope.actions").close(prompt_bufnr)
         if search ~= "" then
-          vim.schedule(function() replace_step(search, dir) end)
+          vim.schedule(function() replace_step(search, dir, still_hidden) end)
         end
       end, { desc = "Replace" })
       return true
@@ -204,7 +218,7 @@ end
 return {
   "nvim-telescope/telescope.nvim",
   keys = {
-    { "<leader>fg", function() live_grep(1, nil, tree_dir()) end, desc = "Grep project" },
+    { "<leader>fg", function() live_grep("smart_case", nil, tree_dir()) end, desc = "Grep project" },
     { "<leader>fr", function() search_step(nil, tree_dir()) end, desc = "Search and replace in project" },
     {
       "<leader>fr",

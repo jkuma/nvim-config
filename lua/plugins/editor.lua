@@ -111,33 +111,9 @@ local function with_context(previewer)
   return previewer
 end
 
--- Test files and test doubles, by naming convention; folders count below the working directory
-local test_files = {
-  "_test%.go$",
-  "_mocks?%.go$",
-  "%.test%.[cm]?[jt]sx?$",
-  "%.spec%.[cm]?[jt]sx?$",
-  "_spec%.lua$",
-  "/__tests__/",
-  "/__mocks__/",
-  "/tests?/",
-  "/e2e/",
-  "/mocks/",
-}
-local tests_hidden = " · test files hidden"
-
-local function toggle_tests(prompt_bufnr)
-  local picker = require("telescope.actions.state").get_current_picker(prompt_bufnr)
-  local hide = picker.file_ignore_patterns == nil
-  local root = "^" .. vim.pesc(vim.fn.getcwd()) .. ".*"
-  picker.file_ignore_patterns = hide
-      and vim.tbl_map(function(p) return p:sub(1, 1) == "/" and root .. p or p end, test_files)
-    or nil
-  picker.prompt_title = picker.prompt_title:gsub(vim.pesc(tests_hidden) .. "$", "") .. (hide and tests_hidden or "")
-  picker.layout.prompt.border:change_title(picker.prompt_title)
-  picker:refresh()
-end
-local tests_toggle = { mappings = { i = { ["<C-s>"] = toggle_tests }, n = { ["<C-s>"] = toggle_tests } } }
+local filters = require("config.filters")
+local toggle_tests = filters.toggle_tests
+local tests_toggle = { mappings = { i = { ["<M-t>"] = toggle_tests }, n = { ["<M-t>"] = toggle_tests } } }
 
 return {
   {
@@ -188,6 +164,7 @@ return {
       { "<leader>fh", "<cmd>Telescope help_tags<CR>", desc = "Help" },
       { "<leader>fk", "<cmd>Telescope keymaps<CR>", desc = "Keymaps" },
       { "<leader>fp", "<cmd>Telescope pickers<CR>", desc = "Previous searches" },
+      { "<leader>fl", "<cmd>Telescope resume<CR>", desc = "Last search" },
       { "<leader>p", function() paste_from_register("p") end, desc = "Paste from history after" },
       { "<leader>P", function() paste_from_register("P") end, desc = "Paste from history before" },
     },
@@ -195,7 +172,7 @@ return {
       local actions = require("telescope.actions")
       require("telescope").setup({
         defaults = {
-          cache_picker = { num_pickers = 20, ignore_empty_prompt = true },
+          cache_picker = { num_pickers = 20 },
           grep_previewer = function(opts) return with_context(require("telescope.previewers").vim_buffer_vimgrep.new(opts)) end,
           qflist_previewer = function(opts) return with_context(require("telescope.previewers").vim_buffer_qflist.new(opts)) end,
           layout_strategy = "vertical",
@@ -206,10 +183,15 @@ return {
             i = {
               ["<C-Up>"] = actions.cycle_history_prev,
               ["<C-Down>"] = actions.cycle_history_next,
+              ["<M-c>"] = filters.cycle_case,
             },
+            n = { ["<M-c>"] = filters.cycle_case },
           },
         },
         pickers = {
+          find_files = tests_toggle,
+          live_grep = tests_toggle,
+          grep_string = tests_toggle,
           lsp_references = tests_toggle,
           lsp_implementations = tests_toggle,
           lsp_dynamic_workspace_symbols = tests_toggle,
